@@ -74,7 +74,9 @@ class ReportValidationContext(BaseModel):
     word_budget: WordBudget
     strategies: WritingStrategySelection
     allowed_fact_ids: frozenset[str] = frozenset()
+    allowed_language_exemptions: tuple[str, ...] = ()
     allowed_quantitative_claims: tuple[str, ...] = ()
+    allowed_person_names: tuple[str, ...] = ()
     allowed_technical_terms: tuple[str, ...] = ()
     technical_facts: TechnicalFacts | None = None
     forbidden_source_fragments: tuple[str, ...] = ()
@@ -130,73 +132,6 @@ _TECHNICAL_ACRONYMS: Final[frozenset[str]] = frozenset(
         "UUID",
         "UX",
         "XML",
-    }
-)
-_TECHNICAL_ENTITY_HEADS: Final[frozenset[str]] = frozenset(
-    {
-        "algorithm",
-        "analysis",
-        "architecture",
-        "class",
-        "controller",
-        "engine",
-        "framework",
-        "inference",
-        "intelligence",
-        "interface",
-        "laboratory",
-        "laboratories",
-        "layer",
-        "learning",
-        "maintenance",
-        "mapper",
-        "method",
-        "model",
-        "module",
-        "network",
-        "networks",
-        "optimization",
-        "pipeline",
-        "platform",
-        "regression",
-        "system",
-        "systems",
-        "validation",
-    }
-)
-_ENGLISH_LANGUAGE_MARKERS: Final[frozenset[str]] = frozenset(
-    {
-        "a",
-        "an",
-        "and",
-        "are",
-        "as",
-        "at",
-        "bounded",
-        "by",
-        "casting",
-        "for",
-        "from",
-        "is",
-        "learning",
-        "machine",
-        "of",
-        "remain",
-        "review",
-        "signals",
-        "stable",
-        "supports",
-        "surfaces",
-        "system",
-        "team",
-        "the",
-        "this",
-        "to",
-        "tooling",
-        "uses",
-        "validate",
-        "validates",
-        "with",
     }
 )
 _YEAR_PATTERN: Final[re.Pattern[str]] = re.compile(r"\b(?:18|19|20|21)\d{2}\b")
@@ -700,8 +635,25 @@ def validate_report_ir(
     language_exemptions = (
         context.request.name,
         expected_org,
-        *(member.full_name for member in report.team.members),
+        *context.allowed_language_exemptions,
+        *context.allowed_person_names,
+        *context.allowed_technical_terms,
     )
+    exact_person_names = {
+        context.request.name,
+        *(name for name in context.allowed_person_names if name),
+    }
+    if any(
+        member.full_name not in exact_person_names
+        for member in report.team.members
+    ):
+        issues.append(
+            _issue(
+                "PERSON_NAME_CHANGED",
+                "Team member names must match the frozen person-name authority.",
+                "team",
+            )
+        )
     organization_values = [report.team.organization]
     organization_values.extend(member.organization for member in report.team.members)
     if any(value != expected_org for value in organization_values):
@@ -716,6 +668,7 @@ def validate_report_ir(
     if _visible_organization_changed(
         visible_text,
         expected_org,
+        context.allowed_technical_terms,
     ):
         issues.append(
             _issue(
@@ -1044,12 +997,23 @@ def _contains_non_english_latin_segment(text: str) -> bool:
     raw_tokens = tuple(_LATIN_WORD_PATTERN.findall(without_marks))
     if not raw_tokens:
         return False
-    language, confidence = _language_identifier().classify(classifier_text.casefold())
-    minimum_confidence = 0.50 if len(raw_tokens) <= 3 else 0.85
-    if language != "en" and confidence >= minimum_confidence:
+    if (
+        2 <= len(raw_tokens) <= 3
+        and all(token[:1].isupper() and token[1:].islower() for token in raw_tokens)
+    ):
         return True
+    language, confidence = _language_identifier().classify(classifier_text.casefold())
     if len(raw_tokens) < 4:
-        return False
+        return language != "en" and confidence >= 0.50
+    if language != "en" and confidence >= 0.85 and any(
+        not character.isascii()
+        and (
+            unicodedata.category(character).startswith("L")
+            or unicodedata.category(character).startswith("M")
+        )
+        for character in classifier_text
+    ):
+        return True
     for index in range(len(raw_tokens) - 3):
         window = " ".join(raw_tokens[index : index + 4])
         window_language, window_confidence = _language_identifier().classify(window)
@@ -1068,13 +1032,6 @@ def _mask_language_exempt_tokens(text: str) -> str:
         mask_span(*match.span())
     for match in re.finditer(r"\b[A-Z]{2,20}\b", text):
         if match.group(0) in _TECHNICAL_ACRONYMS:
-            mask_span(*match.span())
-    for match in re.finditer(
-        r"\b(?:[A-Z][A-Za-z-]*[ \t]+){1,4}[A-Z][A-Za-z-]*\b",
-        text,
-    ):
-        words = match.group(0).split()
-        if words[-1].casefold() in _TECHNICAL_ENTITY_HEADS:
             mask_span(*match.span())
     if re.search(r"\bdie[ \t]+casting\b", text, re.IGNORECASE):
         for match in re.finditer(r"\bdie\b", text, re.IGNORECASE):
@@ -1101,7 +1058,13 @@ def _remove_language_exemptions(
         key=len,
         reverse=True,
     ):
-        language_text = language_text.replace(exemption, " ")
+        prefix = r"(?<!\w)" if exemption[:1].isalnum() else ""
+        suffix = r"(?!\w)" if exemption[-1:].isalnum() else ""
+        language_text = re.sub(
+            f"{prefix}{re.escape(exemption)}{suffix}",
+            " ",
+            language_text,
+        )
     return language_text
 
 
@@ -1264,10 +1227,16 @@ def _format_ordinal(value: int) -> str:
 def _visible_organization_changed(
     text: str,
     expected: str,
+    allowed_technical_terms: Iterable[str],
 ) -> bool:
     expected_tokens = _organization_tokens(expected.strip())
     if not expected_tokens:
         return False
+    allowed_technical_entities = {
+        tuple(token.casefold() for token in _organization_tokens(term))
+        for term in allowed_technical_terms
+        if term
+    }
     first = expected_tokens[0]
     organization_suffixes = {
         "Agency",
@@ -1283,6 +1252,7 @@ def _visible_organization_changed(
         "Inc",
         "Institute",
         "Laboratory",
+        "Lab",
         "Labs",
         "LLC",
         "Ltd",
@@ -1331,8 +1301,7 @@ def _visible_organization_changed(
     )
     for match in suffix_pattern.finditer(text):
         candidate = _organization_tokens(match.group(0))
-        remainder = text[match.end() :]
-        if _is_technical_entity_candidate(candidate, remainder):
+        if tuple(token.casefold() for token in candidate) in allowed_technical_entities:
             continue
         if not _organization_tokens_match(candidate, expected_tokens):
             return True
@@ -1381,6 +1350,8 @@ def _visible_organization_changed(
     )
     for match in acronym_pattern.finditer(text):
         acronym = match.group(1)
+        if (acronym.casefold(),) in allowed_technical_entities:
+            continue
         if (acronym,) != expected_tokens and acronym not in technical_acronyms:
             return True
 
@@ -1394,10 +1365,13 @@ def _contains_unauthorized_detected_entity(
     entity_recognizer: EntityRecognizer,
 ) -> bool:
     primary_organization = _normalize_entity_authority(context.request.organization)
-    team_names = {
-        _normalize_entity_authority(member.full_name)
-        for member in report.team.members
-        if member.full_name
+    allowed_person_names = {
+        _normalize_entity_authority(context.request.name),
+        *(
+            _normalize_entity_authority(name)
+            for name in context.allowed_person_names
+            if name
+        ),
     }
     allowed_technical_terms = {
         _normalize_entity_authority(term)
@@ -1410,7 +1384,7 @@ def _contains_unauthorized_detected_entity(
             if not normalized:
                 continue
             if entity.label == "PERSON":
-                if normalized not in team_names:
+                if normalized not in allowed_person_names:
                     return True
                 continue
             if entity.label in {"ORG", "PRODUCT"} and normalized not in {
@@ -1423,26 +1397,6 @@ def _contains_unauthorized_detected_entity(
 
 def _normalize_entity_authority(value: str) -> str:
     return " ".join(unicodedata.normalize("NFKC", value).casefold().split())
-
-
-def _is_technical_entity_candidate(
-    candidate: tuple[str, ...],
-    remainder: str,
-) -> bool:
-    if not remainder.startswith(",") or not candidate:
-        return False
-    suffix = candidate[-1]
-    if suffix not in {"Lab", "Labs", "Laboratory", "Laboratories"}:
-        return False
-    technical_descriptors = {
-        "Calibration",
-        "Control",
-        "Diagnostic",
-        "Measurement",
-        "Testing",
-        "Validation",
-    }
-    return bool(technical_descriptors.intersection(candidate[:-1]))
 
 
 def _organization_tokens(value: str) -> tuple[str, ...]:

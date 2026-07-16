@@ -201,6 +201,13 @@ def _context(organization: str = "Northbridge Systems") -> ReportValidationConte
             outcomes=strategy,
         ),
         allowed_fact_ids=frozenset({"fact-001"}),
+        allowed_language_exemptions=(
+            "Reliable Validation Architecture",
+            "Executive Summary",
+            "Technical Solution",
+            "Validation Layer",
+            "Research Lead",
+        ),
         allowed_quantitative_claims=("12 percent",),
     )
 
@@ -604,6 +611,84 @@ def test_generated_team_role_cannot_authorize_an_organization() -> None:
     ).error_codes
 
 
+def test_candidate_team_name_cannot_authorize_itself_or_body_references() -> None:
+    member = _team().members[0].model_copy(update={"full_name": "Google"})
+    report = _report().model_copy(
+        update={
+            "team": _team().model_copy(update={"members": (member,)}),
+            "outcomes": _report().outcomes.model_copy(
+                update={"paragraphs": ("Google validates the method.",)}
+            ),
+        }
+    )
+
+    result = validate_report_ir(
+        report,
+        context=_context(),
+        entity_recognizer=FakeEntityRecognizer(
+            entities=(("Google", "PERSON"),)
+        ),
+    )
+
+    assert "PERSON_NAME_CHANGED" in result.error_codes
+    assert "ORGANIZATION_NAME_CHANGED" in result.error_codes
+
+
+def test_candidate_team_name_must_preserve_exact_frozen_spelling() -> None:
+    member = _team().members[0].model_copy(update={"full_name": "iris vale"})
+    report = _report().model_copy(
+        update={"team": _team().model_copy(update={"members": (member,)})}
+    )
+
+    assert "PERSON_NAME_CHANGED" in validate_report_ir(
+        report,
+        context=_context(),
+        entity_recognizer=FakeEntityRecognizer(),
+    ).error_codes
+
+
+def test_report_validation_context_exposes_independent_frozen_person_names() -> None:
+    context = _context().model_copy(
+        update={"allowed_person_names": ("Avery Cole",)}
+    )
+
+    assert "allowed_person_names" in ReportValidationContext.model_fields
+    assert context.allowed_person_names == ("Avery Cole",)
+
+
+def test_report_validation_context_exposes_explicit_language_exemptions() -> None:
+    context = _context().model_copy(
+        update={"allowed_language_exemptions": ("Executive Summary",)}
+    )
+
+    assert "allowed_language_exemptions" in ReportValidationContext.model_fields
+    assert context.allowed_language_exemptions == ("Executive Summary",)
+
+
+def test_external_frozen_person_name_authorizes_team_and_person_entity() -> None:
+    member = _team().members[0].model_copy(update={"full_name": "Avery Cole"})
+    report = _report().model_copy(
+        update={
+            "team": _team().model_copy(update={"members": (member,)}),
+            "outcomes": _report().outcomes.model_copy(
+                update={"paragraphs": ("Avery Cole validates the method.",)}
+            ),
+        }
+    )
+    result = validate_report_ir(
+        report,
+        context=_context().model_copy(
+            update={"allowed_person_names": ("Avery Cole",)}
+        ),
+        entity_recognizer=FakeEntityRecognizer(
+            entities=(("Avery Cole", "PERSON"),)
+        ),
+    )
+
+    assert "PERSON_NAME_CHANGED" not in result.error_codes
+    assert "ORGANIZATION_NAME_CHANGED" not in result.error_codes
+
+
 @pytest.mark.parametrize(
     "additional_entity",
     (
@@ -686,22 +771,32 @@ def test_visible_organization_allows_exact_punctuation_possessive_and_acronym(
 
 
 @pytest.mark.parametrize(
-    "technical_text",
+    ("technical_text", "allowed_technical_terms"),
     (
-        "Control Systems isolate validation faults.",
-        "The Validation Group reviews output.",
-        "The Laboratory Systems remain bounded.",
-        "The Validation Laboratory, a bounded environment, isolates faults.",
-        "A Validation Laboratory, a bounded environment, isolates faults.",
-        "Apex Validation Laboratory, a bounded environment, isolates faults.",
-        "Machine Learning supports automation.",
-        "Linear Regression supports the method.",
-        "Artificial Intelligence supports automation.",
-        "Bayesian Optimization supports the method.",
+        ("Control Systems isolate validation faults.", ()),
+        ("The Validation Group reviews output.", ()),
+        ("The Laboratory Systems remain bounded.", ()),
+        (
+            "The Validation Laboratory, a bounded environment, isolates faults.",
+            ("The Validation Laboratory",),
+        ),
+        (
+            "A Validation Laboratory, a bounded environment, isolates faults.",
+            ("A Validation Laboratory",),
+        ),
+        (
+            "Apex Validation Laboratory, a bounded environment, isolates faults.",
+            ("Apex Validation Laboratory",),
+        ),
+        ("Machine Learning supports automation.", ()),
+        ("Linear Regression supports the method.", ()),
+        ("Artificial Intelligence supports automation.", ()),
+        ("Bayesian Optimization supports the method.", ()),
     ),
 )
 def test_organization_detection_avoids_technical_suffix_false_positives(
     technical_text: str,
+    allowed_technical_terms: tuple[str, ...],
 ) -> None:
     report = _report().model_copy(
         update={
@@ -712,7 +807,30 @@ def test_organization_detection_avoids_technical_suffix_false_positives(
     )
 
     assert "ORGANIZATION_NAME_CHANGED" not in validate_report_ir(
-        report, context=_context()
+        report,
+        context=_context().model_copy(
+            update={"allowed_technical_terms": allowed_technical_terms}
+        ),
+    ).error_codes
+
+
+def test_unfrozen_control_lab_cannot_use_a_hardcoded_technical_exception() -> None:
+    report = _report().model_copy(
+        update={
+            "technical_solution": _report().technical_solution.model_copy(
+                update={
+                    "paragraphs": (
+                        "Control Lab, the organization supports validation.",
+                    )
+                }
+            )
+        }
+    )
+
+    assert "ORGANIZATION_NAME_CHANGED" in validate_report_ir(
+        report,
+        context=_context(),
+        entity_recognizer=FakeEntityRecognizer(),
     ).error_codes
 
 
@@ -994,6 +1112,63 @@ def test_language_shortcuts_cannot_authorize_a_whole_foreign_field(
 ) -> None:
     assert "NON_ENGLISH_TEXT_FORBIDDEN" in validate_visible_text(
         foreign_field
+    ).error_codes
+
+
+@pytest.mark.parametrize(
+    "foreign_field",
+    (
+        "Projet Validation",
+        "Sistema Validation",
+        "Proyecto Controller",
+    ),
+)
+def test_unfrozen_title_case_technical_heads_do_not_exempt_short_foreign_text(
+    foreign_field: str,
+) -> None:
+    assert "NON_ENGLISH_TEXT_FORBIDDEN" in validate_visible_text(
+        foreign_field
+    ).error_codes
+
+
+@pytest.mark.parametrize(
+    "unfrozen_technical_title",
+    (
+        "Predictive Maintenance",
+        "Finite Element Analysis",
+        "Machine Learning",
+        "A Validation Laboratory",
+    ),
+)
+def test_short_title_case_technical_terms_require_external_freezing(
+    unfrozen_technical_title: str,
+) -> None:
+    assert "NON_ENGLISH_TEXT_FORBIDDEN" in validate_visible_text(
+        unfrozen_technical_title
+    ).error_codes
+
+
+def test_exact_frozen_technical_term_exempts_only_its_visible_span() -> None:
+    report = _report().model_copy(
+        update={
+            "technical_solution": _report().technical_solution.model_copy(
+                update={"paragraphs": ("Machine Learning",)}
+            )
+        }
+    )
+
+    assert "NON_ENGLISH_TEXT_FORBIDDEN" not in validate_report_ir(
+        report,
+        context=_context().model_copy(
+            update={"allowed_technical_terms": ("Machine Learning",)}
+        ),
+    ).error_codes
+
+
+def test_language_exemption_cannot_match_inside_a_larger_token() -> None:
+    assert "NON_ENGLISH_TEXT_FORBIDDEN" in validate_visible_text(
+        "Controller Validation",
+        language_exemptions=("Control",),
     ).error_codes
 
 

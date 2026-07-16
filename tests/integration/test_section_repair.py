@@ -63,9 +63,9 @@ class RepairClient:
 
 def _valid_response() -> dict[str, object]:
     return {
-        "section_title": "Technical Solution",
+        "section_title": "Technical solution",
         "paragraphs": ["The validation boundary remains explicit."],
-        "modules": ["Validation Layer"],
+        "modules": ["System layer"],
         "numbered_items": [],
         "table": None,
         "used_fact_ids": ["fact-001"],
