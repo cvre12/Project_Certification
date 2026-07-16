@@ -20,6 +20,7 @@ from project_report.report.models import (
     TechnicalSolutionSection,
 )
 from project_report.report import generate as report_generate
+from project_report.report import validate as report_validate
 from project_report.report.validate import (
     ReportValidationContext,
     quantitative_tokens,
@@ -1834,6 +1835,39 @@ def test_visible_text_expands_every_audited_negative_bridge_contraction(
     assert "SOURCE_ATTRIBUTION_FORBIDDEN" in validate_visible_text(
         artifact_text
     ).error_codes
+
+
+@pytest.mark.parametrize(
+    "artifact_text",
+    (
+        "The study shan't demonstrate the method.",
+        "The study shan’t demonstrate the method.",
+        "The study mayn't demonstrate the method.",
+        "The study mayn’t demonstrate the method.",
+    ),
+)
+def test_visible_text_expands_remaining_standard_negative_bridge_contractions(
+    artifact_text: str,
+) -> None:
+    assert "SOURCE_ATTRIBUTION_FORBIDDEN" in validate_visible_text(
+        artifact_text
+    ).error_codes
+
+
+def test_negative_contraction_table_closes_the_source_bridge_vocabulary() -> None:
+    mapped_bridge_words = {
+        expansion[0]
+        for expansion in report_validate._SOURCE_BRIDGE_CONTRACTIONS.values()
+    }
+
+    assert all(
+        expansion[1] == "not"
+        for expansion in report_validate._SOURCE_BRIDGE_CONTRACTIONS.values()
+    )
+    assert (
+        mapped_bridge_words
+        | report_validate._SOURCE_BRIDGE_NO_STANDARD_NEGATIVE_CONTRACTION
+    ) == report_validate._SOURCE_BRIDGE_WORDS
 
 
 def test_report_rejects_prohibited_author_surname_only() -> None:

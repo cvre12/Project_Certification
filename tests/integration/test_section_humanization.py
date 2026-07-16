@@ -1610,6 +1610,111 @@ def test_humanizer_uses_quote_stack_before_plural_possessive_disambiguation(
     ) == section
 
 
+@pytest.mark.parametrize(
+    "paragraph",
+    (
+        "The outputs are controllers'",
+        "The outputs are controllers’",
+        "The outputs are controllers'.",
+        "The outputs are controllers’.",
+        "The outputs are controllers'?",
+        "The outputs are controllers’?",
+        "The outputs are controllers'!",
+        "The outputs are controllers’!",
+        "The outputs are controllers', while inputs remain bounded.",
+        "The outputs are controllers’, while inputs remain bounded.",
+        "The outputs are controllers'; inputs remain bounded.",
+        "The outputs are controllers’; inputs remain bounded.",
+    ),
+)
+def test_humanizer_treats_absolute_plural_possessives_as_structural_markers(
+    paragraph: str,
+    conclusion_schema: dict[str, object],
+    report_validation_context: ReportValidationContext,
+    entity_recognizer: EntityRecognizer,
+) -> None:
+    section = ConclusionSection(
+        section_title="Conclusion",
+        paragraphs=(paragraph,),
+        numbered_items=(),
+        used_fact_ids=(),
+    )
+
+    assert _humanize(
+        section,
+        conclusion_schema,
+        report_validation_context,
+        entity_recognizer,
+        RecordingModelClient(response=_response(paragraph)),
+        word_target=len(paragraph.replace(",", "").replace(";", "").split()),
+    ) == section
+
+
+@pytest.mark.parametrize(
+    "paragraph",
+    (
+        "The 'controllers' remain bounded.",
+        "The ‘controllers’ remain bounded.",
+        'The outputs are "controllers\'."',
+        'The outputs are "controllers’."',
+    ),
+)
+def test_humanizer_prioritizes_quoted_plural_closing_and_outer_quote_possessive(
+    paragraph: str,
+    conclusion_schema: dict[str, object],
+    report_validation_context: ReportValidationContext,
+    entity_recognizer: EntityRecognizer,
+) -> None:
+    section = ConclusionSection(
+        section_title="Conclusion",
+        paragraphs=(paragraph,),
+        numbered_items=(),
+        used_fact_ids=(),
+    )
+
+    assert _humanize(
+        section,
+        conclusion_schema,
+        report_validation_context,
+        entity_recognizer,
+        RecordingModelClient(response=_response(paragraph)),
+        word_target=len(paragraph.replace('"', "").replace("'", "").split()),
+    ) == section
+
+
+@pytest.mark.parametrize(
+    "paragraph",
+    (
+        "The output is controller'.",
+        "The output is controller’.",
+    ),
+)
+def test_humanizer_fails_closed_on_non_plural_stray_apostrophe_before_model(
+    paragraph: str,
+    conclusion_schema: dict[str, object],
+    report_validation_context: ReportValidationContext,
+    entity_recognizer: EntityRecognizer,
+) -> None:
+    section = ConclusionSection(
+        section_title="Conclusion",
+        paragraphs=(paragraph,),
+        numbered_items=(),
+        used_fact_ids=(),
+    )
+    client = RecordingModelClient(response=_response(paragraph))
+
+    with pytest.raises(SectionHumanizationError, match="PUNCTUATION_CHANGED"):
+        _humanize(
+            section,
+            conclusion_schema,
+            report_validation_context,
+            entity_recognizer,
+            client,
+            word_target=4,
+        )
+    assert client.prompts == []
+
+
 def test_humanizer_rejects_unbalanced_original_quote_before_model(
     conclusion_schema: dict[str, object],
     report_validation_context: ReportValidationContext,
@@ -1962,6 +2067,43 @@ def test_humanizer_preflight_rejects_token_walked_source_attribution(
     ),
 )
 def test_humanizer_preflight_expands_audited_source_bridge_contractions(
+    attribution: str,
+    conclusion_schema: dict[str, object],
+    report_validation_context: ReportValidationContext,
+    entity_recognizer: EntityRecognizer,
+) -> None:
+    section = ConclusionSection(
+        section_title="Conclusion",
+        paragraphs=(attribution,),
+        numbered_items=(),
+        used_fact_ids=(),
+    )
+    client = RecordingModelClient(response=_response(attribution))
+
+    with pytest.raises(
+        SectionHumanizationError, match="SOURCE_ATTRIBUTION_FORBIDDEN"
+    ):
+        _humanize(
+            section,
+            conclusion_schema,
+            report_validation_context,
+            entity_recognizer,
+            client,
+            word_target=len(attribution.removesuffix(".").split()),
+        )
+    assert client.prompts == []
+
+
+@pytest.mark.parametrize(
+    "attribution",
+    (
+        "The study shan't demonstrate the method.",
+        "The study shan’t demonstrate the method.",
+        "The study mayn't demonstrate the method.",
+        "The study mayn’t demonstrate the method.",
+    ),
+)
+def test_humanizer_preflight_expands_remaining_negative_bridge_contractions(
     attribution: str,
     conclusion_schema: dict[str, object],
     report_validation_context: ReportValidationContext,

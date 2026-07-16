@@ -740,7 +740,16 @@ def _is_plural_possessive_marker(
     next_index = index + 1
     while next_index < len(text) and text[next_index].isspace():
         next_index += 1
-    return next_index < len(text) and _is_surface_word_character(text[next_index])
+    if next_index == len(text):
+        return True
+    return _is_surface_word_character(text[next_index]) or text[next_index] in {
+        ".",
+        "?",
+        "!",
+        ",",
+        ";",
+        ":",
+    }
 
 
 def _has_compatible_single_quote_opening(
@@ -811,7 +820,7 @@ def _quote_roles(tokens: tuple[_SurfaceToken, ...]) -> dict[int, str]:
             expected = closing_to_opening[value]
             if not stack or stack[-1][0] != expected:
                 _fail("PUNCTUATION_CHANGED", "section text contains unpaired quotes")
-            opening, opening_index = stack.pop()
+            opening, _ = stack.pop()
             roles[index] = f"close:{len(stack)}"
             if _QUOTE_OPEN_TO_CLOSE[opening] != value:
                 _fail("PUNCTUATION_CHANGED", "section text changes quote pairing")

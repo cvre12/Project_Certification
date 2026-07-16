@@ -491,12 +491,17 @@ _SOURCE_BRIDGE_CONTRACTIONS: Final[Mapping[str, tuple[str, str]]] = {
     "can't": ("can", "not"),
     "cannot": ("can", "not"),
     "couldn't": ("could", "not"),
+    "shan't": ("shall", "not"),
     "won't": ("will", "not"),
     "wouldn't": ("would", "not"),
     "shouldn't": ("should", "not"),
     "mustn't": ("must", "not"),
+    "mayn't": ("may", "not"),
     "mightn't": ("might", "not"),
 }
+_SOURCE_BRIDGE_NO_STANDARD_NEGATIVE_CONTRACTION: Final[frozenset[str]] = (
+    frozenset({"be", "been", "being", "never", "not"})
+)
 _SOURCE_ARTIFACT_PATTERNS: Final[tuple[tuple[str, re.Pattern[str]], ...]] = (
     (
         "CITATION_FORBIDDEN",
