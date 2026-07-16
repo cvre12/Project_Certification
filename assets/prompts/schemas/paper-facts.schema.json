@@ -4,7 +4,7 @@
   "title": "PaperTechnicalFacts",
   "type": "object",
   "additionalProperties": false,
-  "required": ["facts", "prohibited"],
+  "required": ["facts", "technical_terms", "prohibited"],
   "properties": {
     "facts": {
       "type": "array",
@@ -54,6 +54,10 @@
         }
       }
     },
+    "technical_terms": {
+      "type": "array",
+      "items": {"type": "string"}
+    },
     "prohibited": {
       "type": "object",
       "additionalProperties": false,
@@ -61,6 +65,7 @@
         "paper_title",
         "authors",
         "affiliations",
+        "organizations",
         "doi",
         "publication_details",
         "dates",
@@ -73,6 +78,7 @@
         "paper_title": {"type": ["string", "null"]},
         "authors": {"type": "array", "items": {"type": "string"}},
         "affiliations": {"type": "array", "items": {"type": "string"}},
+        "organizations": {"type": "array", "items": {"type": "string"}},
         "doi": {"type": ["string", "null"]},
         "publication_details": {"type": "array", "items": {"type": "string"}},
         "dates": {"type": "array", "items": {"type": "string"}},

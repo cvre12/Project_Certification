@@ -67,6 +67,14 @@ class CleanedPaper(PaperModel):
         return self
 
 
+class PaperChunk(PaperModel):
+    chunk_id: str
+    chunk_index: int = Field(ge=0)
+    source_sha256: str
+    source_pages: tuple[PositiveInt, ...] = Field(min_length=1)
+    text: str = Field(min_length=1)
+
+
 class AllowedFactCategory(str, Enum):
     technical_domain = "technical_domain"
     industry_context = "industry_context"
@@ -171,6 +179,7 @@ class ProhibitedPaperMetadata(PaperModel):
     paper_title: str | None
     authors: tuple[str, ...]
     affiliations: tuple[str, ...]
+    organizations: tuple[str, ...]
     doi: str | None
     publication_details: tuple[str, ...]
     dates: tuple[str, ...]
@@ -182,6 +191,7 @@ class ProhibitedPaperMetadata(PaperModel):
 
 class TechnicalFacts(PaperModel):
     facts: tuple[TechnicalFact, ...]
+    technical_terms: tuple[str, ...]
     prohibited: ProhibitedPaperMetadata
 
     @model_validator(mode="after")
@@ -190,6 +200,23 @@ class TechnicalFacts(PaperModel):
         if len(fact_ids) != len(set(fact_ids)):
             raise ValueError("fact_id values must be unique")
         return self
+
+
+class PaperChunkResult(PaperModel):
+    chunk_id: str
+    chunk_index: int = Field(ge=0)
+    technical_facts: tuple[TechnicalFact, ...]
+    technical_terms: tuple[str, ...]
+    organizations: tuple[str, ...]
+    prohibited: ProhibitedPaperMetadata
+
+
+class PaperIngestionReport(PaperModel):
+    source_sha256: str
+    chunk_count: int = Field(ge=1)
+    candidate_count: int = Field(ge=1)
+    accepted_fact_count: int = Field(ge=0)
+    duplicate_fact_count: int = Field(ge=0)
 
 
 class ComposedPrompt(PaperModel):

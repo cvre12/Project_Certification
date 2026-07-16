@@ -7,8 +7,13 @@ from pydantic import ValidationError
 
 from project_report.errors import PdfExtractionError
 from project_report.paper.clean import clean_extracted_paper
+from project_report.paper.chunks import chunk_cleaned_paper
 from project_report.paper.extract import extract_pdf
-from project_report.paper.facts import build_fact_prompt, parse_technical_facts
+from project_report.paper.facts import (
+    build_chunk_fact_prompt,
+    build_fact_prompt,
+    parse_technical_facts,
+)
 from project_report.paper.models import (
     CleanedPage,
     CleanedPaper,
@@ -36,10 +41,12 @@ def sample_fact_payload() -> dict[str, object]:
                 "allowed_for_report": True,
             },
         ],
+        "technical_terms": ["robust optimization", "energy dispatch"],
         "prohibited": {
             "paper_title": "A Paper Title",
             "authors": ["A. Researcher"],
             "affiliations": ["Example University"],
+            "organizations": ["Example University"],
             "doi": "10.0000/example",
             "publication_details": ["Example Journal"],
             "dates": ["2024"],
@@ -84,7 +91,9 @@ def test_extract_pdf_rejects_pdf_without_text_layer(tmp_path: Path) -> None:
 def test_fact_schema_separates_forbidden_metadata() -> None:
     facts = TechnicalFacts.model_validate(sample_fact_payload())
 
+    assert facts.technical_terms == ("robust optimization", "energy dispatch")
     assert facts.prohibited.paper_title
+    assert facts.prohibited.organizations == ("Example University",)
     assert all(item.allowed_for_report for item in facts.facts)
     assert facts.facts[1].source_pages == (4, 5)
 
@@ -122,6 +131,45 @@ def test_runtime_contract_requires_every_explicit_prohibited_field() -> None:
 
 
 @pytest.mark.parametrize(
+    ("field_path", "field"),
+    [
+        (("technical_terms",), "technical_terms"),
+        (("prohibited", "organizations"), "organizations"),
+    ],
+)
+def test_runtime_contract_requires_new_candidate_fields(
+    field_path: tuple[str, ...], field: str
+) -> None:
+    payload = sample_fact_payload()
+    target = payload
+    for part in field_path[:-1]:
+        target = target[part]  # type: ignore[assignment,index]
+    del target[field_path[-1]]  # type: ignore[attr-defined,index]
+
+    with pytest.raises(ValidationError, match=field):
+        TechnicalFacts.model_validate(payload)
+
+
+def test_static_schema_matches_new_closed_runtime_fields() -> None:
+    schema_path = (
+        Path(__file__).resolve().parents[2]
+        / "assets"
+        / "prompts"
+        / "schemas"
+        / "paper-facts.schema.json"
+    )
+    schema = json.loads(schema_path.read_text(encoding="utf-8"))
+
+    assert schema["additionalProperties"] is False
+    assert set(schema["required"]) == {"facts", "technical_terms", "prohibited"}
+    assert set(schema["properties"]) == {"facts", "technical_terms", "prohibited"}
+    prohibited = schema["properties"]["prohibited"]
+    assert prohibited["additionalProperties"] is False
+    assert "organizations" in prohibited["required"]
+    assert "organizations" in prohibited["properties"]
+
+
+@pytest.mark.parametrize(
     ("field", "value"),
     [
         ("source_pages", ["1"]),
@@ -149,19 +197,39 @@ def test_prompt_is_static_page_aware_and_excludes_prohibited_material() -> None:
 
     prompt = build_fact_prompt(paper)
 
-    assert "1766481043855" in prompt.system
-    assert "technical_domain" in prompt.system
-    assert "business_value_candidates" in prompt.system
-    assert "Never infer authorship" in prompt.system
-    assert "formulas" in prompt.system
-    assert "figures" in prompt.system
-    assert "tables" in prompt.system
-    assert "citations" in prompt.system
-    assert "patents" in prompt.system
-    assert "publication metadata" in prompt.system
+    assert prompt.system == """<paper_distillation_task>
+  <source_scope>One cleaned, page-aware paper chunk.</source_scope>
+  <allowed_output>Technical facts, technical terms, and prohibited metadata.</allowed_output>
+  <forbidden_output>Report prose, layout instructions, inferred organizations, and Humanizer output.</forbidden_output>
+  <provenance_rule>Every accepted fact requires source pages from this chunk.</provenance_rule>
+  <response_contract>Return only the supplied JSON Schema.</response_contract>
+</paper_distillation_task>"""
     assert "[SOURCE_PAGE 2]" in prompt.user
     assert "[SOURCE_PAGE 5]" in prompt.user
     assert prompt.response_schema["title"] == "PaperTechnicalFacts"
+
+
+def test_chunk_fact_prompt_uses_only_cleaned_candidate_chunk() -> None:
+    paper = CleanedPaper(
+        source_path=Path("paper.pdf"),
+        source_sha256="c" * 64,
+        pages=(
+            CleanedPage(page_number=1, text="A <traceable> controller method."),
+        ),
+    )
+    chunk = chunk_cleaned_paper(paper, max_words=20, overlap_words=0)[0]
+
+    prompt = build_chunk_fact_prompt(chunk)
+
+    assert f'<paper_chunk chunk_id="{chunk.chunk_id}" chunk_index="0">' in prompt.user
+    assert "<source_pages>1</source_pages>" in prompt.user
+    assert "A &lt;traceable&gt; controller method." in prompt.user
+    assert "paper.pdf" not in prompt.user
+    assert prompt.response_schema["required"] == [
+        "facts",
+        "technical_terms",
+        "prohibited",
+    ]
 
 
 def test_fake_model_response_is_schema_validated_without_network() -> None:

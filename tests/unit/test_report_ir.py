@@ -1398,10 +1398,12 @@ def test_report_rejects_unallowed_fact_ids_and_quantities() -> None:
 def _technical_facts_with_prohibited() -> TechnicalFacts:
     return TechnicalFacts(
         facts=(),
+        technical_terms=(),
         prohibited=ProhibitedPaperMetadata(
             paper_title="Adaptive Validation Framework",
             authors=("Ada Smith",),
             affiliations=("Eastlake Research Institute",),
+            organizations=("Eastlake Research Institute",),
             doi="10.1000/XYZ.1",
             publication_details=("Control Systems Conference",),
             dates=("June 2025",),
