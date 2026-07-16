@@ -1,0 +1,302 @@
+[
+  {
+    "strategy_id": "outcomes.01",
+    "source_node": "17683823313130",
+    "source_index": 1,
+    "prompt_instruction": "预期成果与影响部分不使用表格，不使用序号。采用交叉叙述方式，把成果与影响自然穿插，不要分成固定五栏；允许在连续正文中自然完成“成果—影响—延伸价值”的来回切换，不要把每一层都单独翻成并列小标题。",
+    "table_mode": "forbidden",
+    "table_count": 0,
+    "numbering_mode": "forbidden",
+    "structure_family": "interleaved_outcomes_impact"
+  },
+  {
+    "strategy_id": "outcomes.02",
+    "source_node": "17683823313130",
+    "source_index": 2,
+    "prompt_instruction": "预期成果与影响部分使用一张英文三线表，仅出现一次；表头围绕本次材料自主设计，可覆盖成果形态、转化方向、业务带动、组织沉淀等维度；表格只承担压缩信息的作用，表外正文继续展开，不要把整节写成纯表格翻译。",
+    "table_mode": "required",
+    "table_count": 1,
+    "numbering_mode": "forbidden",
+    "structure_family": "outcomes_table"
+  },
+  {
+    "strategy_id": "outcomes.03",
+    "source_node": "17683823313130",
+    "source_index": 3,
+    "prompt_instruction": "预期成果与影响部分使用序号，但不使用表格。每一项可同时覆盖成果与外溢影响，不要机械分成‘技术成果/业务成果/技术影响/商业影响/团队影响’五个整块；序号下的内容长短允许不一致，不要做整齐划一的平铺。",
+    "table_mode": "forbidden",
+    "table_count": 0,
+    "numbering_mode": "required",
+    "structure_family": "numbered_outcome_items"
+  },
+  {
+    "strategy_id": "outcomes.04",
+    "source_node": "17683823313130",
+    "source_index": 4,
+    "prompt_instruction": "预期成果与影响部分可先写成果，再在对应段落中自然带出影响；不使用表格，不使用固定并列标题组；允许某些影响只隐含在成果说明中，不必全部翻成显式栏目。",
+    "table_mode": "forbidden",
+    "table_count": 0,
+    "numbering_mode": "forbidden",
+    "structure_family": "outcomes_then_impact"
+  },
+  {
+    "strategy_id": "outcomes.05",
+    "source_node": "17683823313130",
+    "source_index": 5,
+    "prompt_instruction": "预期成果与影响部分允许一张英文三线表，表格用于承载关键交付与转化路径，正文继续解释延伸影响；表头不得固定复用；可只把最硬的交付放进表格，其他内容写成叙述，不要表内表外重复复述。",
+    "table_mode": "required",
+    "table_count": 1,
+    "numbering_mode": "forbidden",
+    "structure_family": "outcomes_table"
+  },
+  {
+    "strategy_id": "outcomes.06",
+    "source_node": "17683823313130",
+    "source_index": 6,
+    "prompt_instruction": "预期成果与影响部分采用“核心交付—应用转化—能力沉淀”的递进写法，不使用表格，可适度使用序号；但不要每次都把这三个词直接翻成三个并列小标题，也可将其中一到两层隐含在正文推进中，只保留递进逻辑而不完全照搬字面结构。",
+    "table_mode": "forbidden",
+    "table_count": 0,
+    "numbering_mode": "required",
+    "structure_family": "delivery_translation_capability"
+  },
+  {
+    "strategy_id": "outcomes.07",
+    "source_node": "17683823313130",
+    "source_index": 7,
+    "prompt_instruction": "预期成果与影响部分采用“技术闭环—业务闭环—组织闭环”的递进写法，不使用固定栏目名，不使用表格；可直写为三级递进，也可将‘闭环’逻辑拆散到连续段落中，不要全部都以标题显式翻译出来。",
+    "table_mode": "forbidden",
+    "table_count": 0,
+    "numbering_mode": "forbidden",
+    "structure_family": "technical_business_organization_loops"
+  },
+  {
+    "strategy_id": "outcomes.08",
+    "source_node": "17683823313130",
+    "source_index": 8,
+    "prompt_instruction": "预期成果与影响部分可使用“模块标题 + 连续说明”写法，允许少量序号或一张表格二选一，但不得同时堆叠过多格式元素；模块名称需根据本次材料改写，不要总是直译成固定术语。",
+    "table_mode": "optional_choice",
+    "table_count": 1,
+    "numbering_mode": "optional_choice",
+    "structure_family": "adaptive_table_or_numbering"
+  },
+  {
+    "strategy_id": "outcomes.09",
+    "source_node": "17683823313130",
+    "source_index": 9,
+    "prompt_instruction": "预期成果与影响部分采用“先交付、后落地、再回到能力积累”的回环式写法，不使用表格；可以把‘落地’和‘能力积累’埋在段落内部，不必做成三个明牌小标题。",
+    "table_mode": "forbidden",
+    "table_count": 0,
+    "numbering_mode": "forbidden",
+    "structure_family": "delivery_application_capability_loop"
+  },
+  {
+    "strategy_id": "outcomes.10",
+    "source_node": "17683823313130",
+    "source_index": 10,
+    "prompt_instruction": "预期成果与影响部分采用“问题被解决了什么—因此带来什么结果—由此沉淀什么能力”的链式推进，不使用表格，不使用固定并列标题；整节更偏因果分析，而不是清单翻译。",
+    "table_mode": "forbidden",
+    "table_count": 0,
+    "numbering_mode": "forbidden",
+    "structure_family": "causal_result_chain"
+  },
+  {
+    "strategy_id": "outcomes.11",
+    "source_node": "17683823313130",
+    "source_index": 11,
+    "prompt_instruction": "预期成果与影响部分采用“双主线交错”写法：一条线写交付与应用，一条线写能力与组织沉淀，两条线在段落中交替推进；不使用表格，不要翻成两个对称板块。",
+    "table_mode": "forbidden",
+    "table_count": 0,
+    "numbering_mode": "forbidden",
+    "structure_family": "interleaved_dual_track"
+  },
+  {
+    "strategy_id": "outcomes.12",
+    "source_node": "17683823313130",
+    "source_index": 12,
+    "prompt_instruction": "预期成果与影响部分采用“成果先密集列出、影响后集中收束”的写法；前半段可适度使用短条目，后半段改为连续说明；不要前后都做成列表，也不要直接逐条翻译。",
+    "table_mode": "forbidden",
+    "table_count": 0,
+    "numbering_mode": "required",
+    "structure_family": "listed_outcomes_narrative_impact"
+  },
+  {
+    "strategy_id": "outcomes.13",
+    "source_node": "17683823313130",
+    "source_index": 13,
+    "prompt_instruction": "预期成果与影响部分采用“影响先行”写法：先写本项目最终改变了什么，再回扣形成这些变化的关键成果；不使用表格；不要落回常见的‘先成果后影响’模板。",
+    "table_mode": "forbidden",
+    "table_count": 0,
+    "numbering_mode": "forbidden",
+    "structure_family": "impact_first"
+  },
+  {
+    "strategy_id": "outcomes.14",
+    "source_node": "17683823313130",
+    "source_index": 14,
+    "prompt_instruction": "预期成果与影响部分允许使用一组非对称小标题，但数量控制在2到3个；每个小标题下同时覆盖成果和影响，不要一个标题只装一种信息，也不要把标题做成固定分类词直译。",
+    "table_mode": "forbidden",
+    "table_count": 0,
+    "numbering_mode": "forbidden",
+    "structure_family": "asymmetric_headings"
+  },
+  {
+    "strategy_id": "outcomes.15",
+    "source_node": "17683823313130",
+    "source_index": 15,
+    "prompt_instruction": "预期成果与影响部分采用“场景化落地”写法：围绕1到3个典型应用场景写成果如何转成实际价值，再自然带出组织或平台沉淀；不使用表格；尽量弱化模板化栏目名。",
+    "table_mode": "forbidden",
+    "table_count": 0,
+    "numbering_mode": "forbidden",
+    "structure_family": "scenario_application"
+  },
+  {
+    "strategy_id": "outcomes.16",
+    "source_node": "17683823313130",
+    "source_index": 16,
+    "prompt_instruction": "预期成果与影响部分采用“平台/系统/应用”递进写法；可以显式写出其中两层，另一层隐含在正文中；不要求完整直译成三个分点，只要求逻辑上形成由底层到外层的推进。",
+    "table_mode": "forbidden",
+    "table_count": 0,
+    "numbering_mode": "forbidden",
+    "structure_family": "platform_system_application"
+  },
+  {
+    "strategy_id": "outcomes.17",
+    "source_node": "17683823313130",
+    "source_index": 17,
+    "prompt_instruction": "预期成果与影响部分采用“核心成果总述 + 关键结果展开 + 尾段收束外溢价值”的写法；不使用表格，不使用固定并列标题组；重点在段落重心变化，不要全篇平均分块。",
+    "table_mode": "forbidden",
+    "table_count": 0,
+    "numbering_mode": "forbidden",
+    "structure_family": "overview_results_spillover"
+  },
+  {
+    "strategy_id": "outcomes.18",
+    "source_node": "17683823313130",
+    "source_index": 18,
+    "prompt_instruction": "预期成果与影响部分可先用一句或一小段总括成果特征，再分2到4个自然段展开不同层面的影响；这些层面可以隐性存在，不必全部显式翻译成小标题。",
+    "table_mode": "forbidden",
+    "table_count": 0,
+    "numbering_mode": "forbidden",
+    "structure_family": "summary_then_impact_layers"
+  },
+  {
+    "strategy_id": "outcomes.19",
+    "source_node": "17683823313130",
+    "source_index": 19,
+    "prompt_instruction": "预期成果与影响部分采用“能力增长嵌入式”写法：先写交付和转化，再在每段末尾自然带出团队、平台或方法上的沉淀；不使用表格；不要单独再立一个固定‘能力积累’板块。",
+    "table_mode": "forbidden",
+    "table_count": 0,
+    "numbering_mode": "forbidden",
+    "structure_family": "embedded_capability_growth"
+  },
+  {
+    "strategy_id": "outcomes.20",
+    "source_node": "17683823313130",
+    "source_index": 20,
+    "prompt_instruction": "预期成果与影响部分采用“短标题 + 长正文”的写法；标题只起方向提示作用，真正的信息展开在段落中完成；标题避免直译式大词堆叠，如不得长期重复‘Deliverables/Translation/Accumulation’这一类固定表达。",
+    "table_mode": "forbidden",
+    "table_count": 0,
+    "numbering_mode": "forbidden",
+    "structure_family": "short_headings_long_form"
+  },
+  {
+    "strategy_id": "outcomes.21",
+    "source_node": "17683823313130",
+    "source_index": 21,
+    "prompt_instruction": "预期成果与影响部分采用“由近及远”写法：先写最直接的技术或产品交付，再扩展到业务影响，最后延伸到组织和行业层面的意义；不使用表格；可显式也可隐式分层，但不要强行做成三级对称结构。",
+    "table_mode": "forbidden",
+    "table_count": 0,
+    "numbering_mode": "forbidden",
+    "structure_family": "near_to_far"
+  },
+  {
+    "strategy_id": "outcomes.22",
+    "source_node": "17683823313130",
+    "source_index": 22,
+    "prompt_instruction": "预期成果与影响部分采用“由内到外”写法：先写内部能力和技术沉淀，再写对业务和外部合作的作用，最后回扣项目成果本身；不使用固定栏目名；逻辑可以藏在段落顺序里，不必直译成标题。",
+    "table_mode": "forbidden",
+    "table_count": 0,
+    "numbering_mode": "forbidden",
+    "structure_family": "inside_to_outside"
+  },
+  {
+    "strategy_id": "outcomes.23",
+    "source_node": "17683823313130",
+    "source_index": 23,
+    "prompt_instruction": "预期成果与影响部分允许使用一张英文三线表或少量序号二选一；若用了表格，正文就改为连续阐释；若用了序号，就不要再额外堆很多小标题，避免格式元素过满。",
+    "table_mode": "optional_choice",
+    "table_count": 1,
+    "numbering_mode": "optional_choice",
+    "structure_family": "adaptive_table_or_numbering"
+  },
+  {
+    "strategy_id": "outcomes.24",
+    "source_node": "17683823313130",
+    "source_index": 24,
+    "prompt_instruction": "预期成果与影响部分采用“总述 + 例证 + 提炼”的写法：先概括成果形态，再选1到2个重点成果展开其转化与影响，最后提炼整体价值；不使用表格；不要把所有信息都平均罗列。",
+    "table_mode": "forbidden",
+    "table_count": 0,
+    "numbering_mode": "forbidden",
+    "structure_family": "overview_example_synthesis"
+  },
+  {
+    "strategy_id": "outcomes.25",
+    "source_node": "17683823313130",
+    "source_index": 25,
+    "prompt_instruction": "预期成果与影响部分采用“交付物带路”写法：每个核心交付物后面自然接出其应用价值、竞争优势和能力沉淀；可使用少量模块标题，但模块名要贴合内容，不要直接直译固定框架。",
+    "table_mode": "forbidden",
+    "table_count": 0,
+    "numbering_mode": "forbidden",
+    "structure_family": "deliverable_led"
+  },
+  {
+    "strategy_id": "outcomes.26",
+    "source_node": "17683823313130",
+    "source_index": 26,
+    "prompt_instruction": "预期成果与影响部分采用“结果簇”写法：把彼此相关的成果和影响合并成2到3个结果簇分别展开，每个簇内允许技术、业务、组织信息混写；不使用表格；不要分成整齐的独立门类。",
+    "table_mode": "forbidden",
+    "table_count": 0,
+    "numbering_mode": "forbidden",
+    "structure_family": "result_clusters"
+  },
+  {
+    "strategy_id": "outcomes.27",
+    "source_node": "17683823313130",
+    "source_index": 27,
+    "prompt_instruction": "预期成果与影响部分采用“先实后虚”写法：先写可验证、可交付、可落地的硬结果，再转向品牌、组织、平台、生态等更抽象的延伸影响；不使用表格；两部分字数不必均衡。",
+    "table_mode": "forbidden",
+    "table_count": 0,
+    "numbering_mode": "forbidden",
+    "structure_family": "concrete_to_abstract"
+  },
+  {
+    "strategy_id": "outcomes.28",
+    "source_node": "17683823313130",
+    "source_index": 28,
+    "prompt_instruction": "预期成果与影响部分采用“先虚后实”写法：先概括项目在方向、能力或竞争位置上的意义，再回到具体交付和转化路径进行落地；不使用固定栏目名；避免像模板一样从头到尾全是硬指标罗列。",
+    "table_mode": "forbidden",
+    "table_count": 0,
+    "numbering_mode": "forbidden",
+    "structure_family": "abstract_to_concrete"
+  },
+  {
+    "strategy_id": "outcomes.29",
+    "source_node": "17683823313130",
+    "source_index": 29,
+    "prompt_instruction": "预期成果与影响部分采用“多层嵌套”写法：正文主线围绕核心成果推进，段中通过插入句、补充句、尾句等方式嵌入应用转化和能力沉淀信息；不使用表格；尽量减少一眼可见的机械分点感。",
+    "table_mode": "forbidden",
+    "table_count": 0,
+    "numbering_mode": "forbidden",
+    "structure_family": "nested_mainline"
+  },
+  {
+    "strategy_id": "outcomes.30",
+    "source_node": "17683823313130",
+    "source_index": 30,
+    "prompt_instruction": "预期成果与影响部分采用“可显式、可隐式”的混合表达：可从‘核心交付—应用转化—能力沉淀’‘技术闭环—业务闭环—组织闭环’‘成果—影响—延伸价值’等逻辑中任选其一作为骨架，但不要每次都把骨架词直接翻成标题；允许仅保留逻辑关系，把具体栏目隐藏在自然文本推进中。",
+    "table_mode": "forbidden",
+    "table_count": 0,
+    "numbering_mode": "forbidden",
+    "structure_family": "implicit_explicit_hybrid"
+  }
+]

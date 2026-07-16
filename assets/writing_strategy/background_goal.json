@@ -1,0 +1,122 @@
+[
+  {
+    "strategy_id": "background_goal.01",
+    "source_node": "17666411303150",
+    "source_index": 1,
+    "prompt_instruction": "采用“应用场景切入→行业共性瓶颈→本项目的技术抓手→与公司现有业务的承接关系→目标收束”的组织方式；背景部分宜先写具体场景，再上提到行业层面；目标部分不必固定放在最后一小节，可自然接在技术切入之后。",
+    "table_mode": "forbidden",
+    "table_count": 0,
+    "numbering_mode": "forbidden",
+    "structure_family": "scenario_to_goal"
+  },
+  {
+    "strategy_id": "background_goal.02",
+    "source_node": "17666411303150",
+    "source_index": 2,
+    "prompt_instruction": "采用“行业技术现状概括→关键短板拆解→公司业务中的对应需求→项目必要性→目标与指标”的组织方式；强调从公司需求倒推出项目目标，不要写成纯行业综述。",
+    "table_mode": "forbidden",
+    "table_count": 0,
+    "numbering_mode": "forbidden",
+    "structure_family": "industry_gap_to_metrics"
+  },
+  {
+    "strategy_id": "background_goal.03",
+    "source_node": "17666411303150",
+    "source_index": 3,
+    "prompt_instruction": "采用“问题先行”写法：先写最关键的技术痛点及其后果，再写现有路径为何不足，随后引出项目方案与目标；整体偏分析式，不要平均分段。",
+    "table_mode": "forbidden",
+    "table_count": 0,
+    "numbering_mode": "forbidden",
+    "structure_family": "problem_first"
+  },
+  {
+    "strategy_id": "background_goal.04",
+    "source_node": "17666411303150",
+    "source_index": 4,
+    "prompt_instruction": "采用“公司业务牵引→外部技术缺口→项目切入点→指标定义→可行性说明”的组织方式；优先突出项目为何对当前业务有现实支撑作用",
+    "table_mode": "forbidden",
+    "table_count": 0,
+    "numbering_mode": "forbidden",
+    "structure_family": "business_driven_feasibility"
+  },
+  {
+    "strategy_id": "background_goal.05",
+    "source_node": "17666411303150",
+    "source_index": 5,
+    "prompt_instruction": "采用“场景—痛点—方案—目标”闭环结构；背景与目标不要机械分裂，可在每个模块里边分析边落目标，最后再统一收束核心指标",
+    "table_mode": "forbidden",
+    "table_count": 0,
+    "numbering_mode": "forbidden",
+    "structure_family": "scenario_problem_solution_goal"
+  },
+  {
+    "strategy_id": "background_goal.06",
+    "source_node": "17666411303150",
+    "source_index": 6,
+    "prompt_instruction": "采用“技术路线倒推”写法：先说明项目拟解决的核心任务，再回溯说明行业为什么需要这一路线，最后落到指标与验证依据",
+    "table_mode": "forbidden",
+    "table_count": 0,
+    "numbering_mode": "forbidden",
+    "structure_family": "technical_route_backtracking"
+  },
+  {
+    "strategy_id": "background_goal.07",
+    "source_node": "17666411303150",
+    "source_index": 7,
+    "prompt_instruction": "采用“对比式结构”：写现有技术路径的局限，再写本项目方案如何针对性补位，随后说明项目目标和指标，不要写成传统背景综述。",
+    "table_mode": "forbidden",
+    "table_count": 0,
+    "numbering_mode": "forbidden",
+    "structure_family": "comparative_gap_filling"
+  },
+  {
+    "strategy_id": "background_goal.08",
+    "source_node": "17666411303150",
+    "source_index": 8,
+    "prompt_instruction": "采用“模块递进”写法：可按材料体系、工艺体系、算法体系、验证体系中的若干模块展开，每个模块内自然带出背景依据与目标要求。",
+    "table_mode": "forbidden",
+    "table_count": 0,
+    "numbering_mode": "forbidden",
+    "structure_family": "progressive_modules"
+  },
+  {
+    "strategy_id": "background_goal.09",
+    "source_node": "17666411303150",
+    "source_index": 9,
+    "prompt_instruction": "采用“价值链条”写法：从技术价值写到业务价值，再回到目标指标；背景中要体现行业必要性，但不必单独设一个标准化‘意义’段落。",
+    "table_mode": "forbidden",
+    "table_count": 0,
+    "numbering_mode": "forbidden",
+    "structure_family": "value_chain"
+  },
+  {
+    "strategy_id": "background_goal.10",
+    "source_node": "17666411303150",
+    "source_index": 10,
+    "prompt_instruction": "采用“核心矛盾拆分”写法：把项目所面对的问题拆成2到4个核心矛盾分别展开，每个矛盾后接对应的项目目标或指标，不要统一堆到后面。",
+    "table_mode": "forbidden",
+    "table_count": 0,
+    "numbering_mode": "forbidden",
+    "structure_family": "core_tensions"
+  },
+  {
+    "strategy_id": "background_goal.11",
+    "source_node": "17666411303150",
+    "source_index": 11,
+    "prompt_instruction": "采用“总—分—合”结构，但分层内部顺序允许变化：总述项目切入逻辑，分述关键问题与方案抓手，最后综合形成目标和指标体系；避免每段都等长。",
+    "table_mode": "forbidden",
+    "table_count": 0,
+    "numbering_mode": "forbidden",
+    "structure_family": "overview_detail_synthesis"
+  },
+  {
+    "strategy_id": "background_goal.12",
+    "source_node": "17666411303150",
+    "source_index": 12,
+    "prompt_instruction": "采用“轻咨询报告”写法：先定义行业与业务中的关键障碍，再说明项目如何形成差异化技术能力，最后给出目标与指标，不要用学术论文式背景铺陈。",
+    "table_mode": "forbidden",
+    "table_count": 0,
+    "numbering_mode": "forbidden",
+    "structure_family": "consulting_report"
+  }
+]
