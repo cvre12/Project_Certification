@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections import Counter
 from collections.abc import Collection, Iterable, Mapping
 from typing import Literal
 
@@ -48,25 +49,7 @@ _PRONOUN_POLICY = (
     "Forbid first-person, second-person, and third-person personal, possessive, "
     "and reflexive pronouns."
 )
-_CONTENT_FUNCTION_WORDS = frozenset(
-    {
-        "a",
-        "an",
-        "and",
-        "as",
-        "at",
-        "by",
-        "for",
-        "from",
-        "in",
-        "of",
-        "on",
-        "or",
-        "the",
-        "to",
-        "with",
-    }
-)
+_IGNORABLE_ARTICLES = frozenset({"a", "an", "the"})
 _HUMANIZER_STYLE_FILLERS = frozenset(
     {
         "actually",
@@ -444,21 +427,101 @@ def _validate_fact_content_anchors(
     for index, (original_text, replacement_text) in enumerate(
         zip(original_values, replacement_values, strict=True)
     ):
-        if _fact_anchors(replacement_text) != _fact_anchors(original_text):
+        _validate_style_filler_subset(original_text, replacement_text, index)
+        if _fact_signature(replacement_text) != _fact_signature(original_text):
             _fail(
                 "FACT_CONTENT_CHANGED",
                 f"visible string {index} changed factual lexical anchors",
             )
 
 
-def _fact_anchors(text: str) -> tuple[str, ...]:
+def _validate_style_filler_subset(
+    original_text: str,
+    replacement_text: str,
+    visible_index: int,
+) -> None:
+    original = Counter(_style_filler_signatures(original_text))
+    replacement = Counter(_style_filler_signatures(replacement_text))
+    if any(count > original[signature] for signature, count in replacement.items()):
+        _fail(
+            "STYLE_FILLER_ADDED",
+            f"visible string {visible_index} added or moved a style filler",
+        )
+
+
+def _style_filler_signatures(text: str) -> tuple[tuple[str, int], ...]:
+    factual_position = 0
+    signatures: list[tuple[str, int]] = []
+    for token in _lexical_tokens(text):
+        if token in _HUMANIZER_STYLE_FILLERS:
+            signatures.append((token, factual_position))
+        elif token not in _IGNORABLE_ARTICLES:
+            factual_position += 1
+    return tuple(signatures)
+
+
+def _fact_signature(text: str) -> tuple[str, ...]:
+    tokens = tuple(
+        token
+        for token in _lexical_tokens(text)
+        if token not in _HUMANIZER_STYLE_FILLERS
+    )
+    canonical = _canonical_validation_signature(tokens)
+    if canonical is not None:
+        return canonical
+    return tuple(
+        token
+        for token in tokens
+        if not token.isdecimal() and token not in _IGNORABLE_ARTICLES
+    )
+
+
+def _canonical_validation_signature(
+    tokens: tuple[str, ...],
+) -> tuple[str, ...] | None:
+    for relation_tokens in (("validates",), ("performs", "validation", "of")):
+        relation_start = _find_exact_subsequence(tokens, relation_tokens)
+        if relation_start is None:
+            continue
+        subject = tokens[:relation_start]
+        object_ = tokens[relation_start + len(relation_tokens) :]
+        subject_anchor = _strict_single_noun_anchor(subject)
+        object_anchor = _strict_single_noun_anchor(object_)
+        if subject_anchor is not None and object_anchor is not None:
+            return (subject_anchor, "validates", object_anchor)
+    return None
+
+
+def _find_exact_subsequence(
+    tokens: tuple[str, ...],
+    subsequence: tuple[str, ...],
+) -> int | None:
+    matches = tuple(
+        index
+        for index in range(len(tokens) - len(subsequence) + 1)
+        if tokens[index : index + len(subsequence)] == subsequence
+    )
+    if len(matches) != 1:
+        return None
+    return matches[0]
+
+
+def _strict_single_noun_anchor(tokens: tuple[str, ...]) -> str | None:
+    without_article = tuple(
+        token for token in tokens if token not in _IGNORABLE_ARTICLES
+    )
+    if len(without_article) != 1 or without_article[0].isdecimal():
+        return None
+    if len(tokens) - len(without_article) > 1:
+        return None
+    return without_article[0]
+
+
+def _lexical_tokens(text: str) -> tuple[str, ...]:
     normalized = unicodedata.normalize("NFKC", text).casefold()
     return tuple(
         token
         for token in re.findall(r"[^\W_]+(?:['’][^\W_]+)?", normalized)
-        if not token.isdecimal()
-        and token not in _CONTENT_FUNCTION_WORDS
-        and token not in _HUMANIZER_STYLE_FILLERS
     )
 
 
@@ -564,17 +627,19 @@ def _nfkc_casefold_with_source_indices(text: str) -> tuple[str, tuple[int, ...]]
 def _validate_no_source_attribution(replacement_text: str) -> None:
     source_noun = r"(?:study|research|paper|report|findings)"
     attribution_verb = (
-        r"(?:concludes?|finds?|found|indicates?|reports?|shows?|states?|suggests?)"
+        r"(?:conclud(?:e|es|ed)|describ(?:e|es|ed)|establish(?:es|ed)?|"
+        r"finds?|found|indicat(?:e|es|ed)|report(?:s|ed)?|show(?:s|ed)?|"
+        r"stat(?:e|es|ed)|suggest(?:s|ed)?)"
     )
     patterns = (
         re.compile(r"\baccording\s+to\b", re.IGNORECASE),
-        re.compile(rf"\b{source_noun}\s+(?:by|from|of)\b", re.IGNORECASE),
+        re.compile(rf"\b{source_noun}\s+by\b", re.IGNORECASE),
         re.compile(rf"\b{source_noun}\s+{attribution_verb}\b", re.IGNORECASE),
     )
     if any(pattern.search(replacement_text) for pattern in patterns):
         _fail(
             "SOURCE_ATTRIBUTION_FORBIDDEN",
-            "replacement contains deterministic source-attribution language",
+            "section text contains deterministic source-attribution language",
         )
 
 
@@ -591,7 +656,7 @@ def _validate_no_prohibited_source_fragments(
         if is_present:
             _fail(
                 "PROHIBITED_SOURCE_CONTENT",
-                "replacement contains frozen source metadata",
+                "section text contains frozen source metadata",
             )
 
 
@@ -605,7 +670,7 @@ def _validate_no_source_metadata(replacement_text: str) -> None:
         if pattern.search(replacement_text):
             _fail(
                 "PUBLICATION_METADATA_FORBIDDEN",
-                "replacement contains source or publication metadata",
+                "section text contains source or publication metadata",
             )
 
 

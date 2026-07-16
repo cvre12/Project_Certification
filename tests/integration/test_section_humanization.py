@@ -703,6 +703,130 @@ def test_humanizer_allows_only_explicit_style_filler_removal(
     assert result.paragraphs == ("The controller validates the system.",)
 
 
+@pytest.mark.parametrize(
+    ("original", "rewritten"),
+    (
+        (
+            "The signal moves to the controller.",
+            "The signal moves from the controller.",
+        ),
+        (
+            "The controller validates input and output.",
+            "The controller validates input or output.",
+        ),
+        (
+            "The controller is validated by the module.",
+            "The controller is validated for the module.",
+        ),
+        (
+            "The controller operates in the module.",
+            "The controller operates on the module.",
+        ),
+        (
+            "Validation flows from input to output.",
+            "Validation flows to input from output.",
+        ),
+    ),
+)
+def test_humanizer_preserves_ordered_factual_relation_words(
+    original: str,
+    rewritten: str,
+    conclusion_schema: dict[str, object],
+    report_validation_context: ReportValidationContext,
+    entity_recognizer: EntityRecognizer,
+) -> None:
+    section = ConclusionSection(
+        section_title="Conclusion",
+        paragraphs=(original,),
+        numbered_items=(),
+        used_fact_ids=(),
+    )
+
+    with pytest.raises(SectionHumanizationError, match="FACT_CONTENT_CHANGED"):
+        _humanize(
+            section,
+            conclusion_schema,
+            report_validation_context,
+            entity_recognizer,
+            RecordingModelClient(response=_response(rewritten)),
+            word_target=len(rewritten.removesuffix(".").split()),
+        )
+
+
+@pytest.mark.parametrize(
+    "filler",
+    ("Actually", "Additionally", "Clearly", "Notably"),
+)
+def test_humanizer_rejects_style_filler_insertion(
+    filler: str,
+    conclusion_section: ConclusionSection,
+    conclusion_schema: dict[str, object],
+    report_validation_context: ReportValidationContext,
+    entity_recognizer: EntityRecognizer,
+) -> None:
+    rewritten = f"{filler}, the controller validates the system."
+
+    with pytest.raises(SectionHumanizationError, match="STYLE_FILLER_ADDED"):
+        _humanize(
+            conclusion_section,
+            conclusion_schema,
+            report_validation_context,
+            entity_recognizer,
+            RecordingModelClient(response=_response(rewritten)),
+            word_target=6,
+        )
+
+
+def test_humanizer_allows_strict_validation_nominalization(
+    conclusion_section: ConclusionSection,
+    conclusion_schema: dict[str, object],
+    report_validation_context: ReportValidationContext,
+    entity_recognizer: EntityRecognizer,
+) -> None:
+    result = _humanize(
+        conclusion_section,
+        conclusion_schema,
+        report_validation_context,
+        entity_recognizer,
+        RecordingModelClient(
+            response=_response(
+                "The controller performs validation of the system."
+            )
+        ),
+        word_target=7,
+    )
+
+    assert result.paragraphs == (
+        "The controller performs validation of the system.",
+    )
+
+
+@pytest.mark.parametrize(
+    "rewritten",
+    (
+        "The system performs validation of the controller.",
+        "The controller performs destruction of the system.",
+        "The controller performs validation for the system.",
+    ),
+)
+def test_humanizer_rejects_dangerous_nominalization_neighbors(
+    rewritten: str,
+    conclusion_section: ConclusionSection,
+    conclusion_schema: dict[str, object],
+    report_validation_context: ReportValidationContext,
+    entity_recognizer: EntityRecognizer,
+) -> None:
+    with pytest.raises(SectionHumanizationError, match="FACT_CONTENT_CHANGED"):
+        _humanize(
+            conclusion_section,
+            conclusion_schema,
+            report_validation_context,
+            entity_recognizer,
+            RecordingModelClient(response=_response(rewritten)),
+            word_target=7,
+        )
+
+
 def test_humanizer_rejects_person_outside_frozen_name_authority(
     conclusion_section: ConclusionSection,
     conclusion_schema: dict[str, object],
@@ -769,6 +893,40 @@ def test_humanizer_does_not_treat_report_as_attribution_in_technical_context(
         entity_recognizer,
         RecordingModelClient(response=_response(paragraph)),
         word_target=6,
+    )
+
+    assert result == section
+
+
+@pytest.mark.parametrize(
+    "paragraph",
+    (
+        "The report from the controller remains bounded.",
+        "The findings from validation remain bounded.",
+        "The research module validates the controller.",
+        "The paper feed mechanism validates the controller.",
+    ),
+)
+def test_humanizer_allows_non_attribution_source_nouns_in_technical_context(
+    paragraph: str,
+    conclusion_schema: dict[str, object],
+    report_validation_context: ReportValidationContext,
+    entity_recognizer: EntityRecognizer,
+) -> None:
+    section = ConclusionSection(
+        section_title="Conclusion",
+        paragraphs=(paragraph,),
+        numbered_items=(),
+        used_fact_ids=(),
+    )
+
+    result = _humanize(
+        section,
+        conclusion_schema,
+        report_validation_context,
+        entity_recognizer,
+        RecordingModelClient(response=_response(paragraph)),
+        word_target=len(paragraph.removesuffix(".").split()),
     )
 
     assert result == section

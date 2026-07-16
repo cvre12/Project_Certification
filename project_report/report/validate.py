@@ -401,7 +401,10 @@ _SOURCE_ARTIFACT_PATTERNS: Final[tuple[tuple[str, re.Pattern[str]], ...]] = (
         re.compile(
             r"\b(?:according\s+to\s+(?:(?:a|the)\s+)?(?:study|research)|"
             r"prior\s+research|"
-            r"(?:the|this|a|our)\s+(?:paper|article|publication|source document|study)|"
+            r"(?:the|this|a|our)\s+(?:paper|article|publication|source document|study)\s+"
+            r"(?:conclud(?:e|es|ed)|describ(?:e|es|ed)|establish(?:es|ed)?|"
+            r"finds?|found|indicat(?:e|es|ed)|report(?:s|ed)?|show(?:s|ed)?|"
+            r"stat(?:e|es|ed)|suggest(?:s|ed)?)|"
             r"(?:the\s+)?(?:authors?|researchers?|scholars?)\s+"
             r"(?:reported|described|found|concluded|proposed|demonstrated))\b",
             re.I,
