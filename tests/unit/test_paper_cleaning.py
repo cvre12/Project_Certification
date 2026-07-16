@@ -1,5 +1,7 @@
 from pathlib import Path
 
+import pytest
+
 from project_report.paper.clean import clean_extracted_paper, clean_pages
 from project_report.paper.models import ExtractedPage, ExtractedPaper
 
@@ -18,8 +20,8 @@ def test_cleaner_removes_repeated_headers_and_dehyphenates() -> None:
 
 def test_cleaner_removes_repeated_footers_line_numbers_and_soft_hyphens() -> None:
     pages = [
-        "Study context\n12\ninter\u00adoperable systems\nPage 1 of 2",
-        "Validation results\n13\nremain traceable\nPage 2 of 2",
+        "Study context\nMethod details\nSystem design\n12\ninter\u00adoperable systems\nResults\nConclusion\nPage 1 of 2",
+        "Validation context\nEvaluation details\nTest design\n13\nremain traceable\nFindings\nConstraints\nPage 2 of 2",
     ]
 
     cleaned = clean_pages(pages)
@@ -29,6 +31,52 @@ def test_cleaner_removes_repeated_footers_line_numbers_and_soft_hyphens() -> Non
     assert "\n12\n" not in f"\n{cleaned}\n"
     assert "\n13\n" not in f"\n{cleaned}\n"
     assert "interoperable systems" in cleaned
+
+
+def test_cleaner_preserves_unique_standalone_measurements_and_identifiers() -> None:
+    pages = [
+        "12\nMeasurement context\nMethod details\nObserved value\nSamples were recorded.\nResults\nConclusion",
+        "2024\nDeployment context\nSystem details\nCalendar value\nThe deployment year was recorded.\nResults\nConclusion",
+        "9001\nCompliance context\nControl details\nTechnical identifier\nThe standard identifier was recorded.\nResults\nConclusion",
+    ]
+
+    cleaned = clean_pages(pages)
+
+    assert "12" in cleaned
+    assert "2024" in cleaned
+    assert "9001" in cleaned
+
+
+def test_cleaner_removes_standalone_boundary_pagination_separately() -> None:
+    pages = [
+        "Alpha heading\nAlpha context\nAlpha method\nAlpha evidence\nAlpha result\nAlpha conclusion\n1",
+        "Beta heading\nBeta context\nBeta method\nBeta evidence\nBeta result\nBeta conclusion\n2",
+        "Gamma heading\nGamma context\nGamma method\nGamma evidence\nGamma result\nGamma conclusion\n3",
+    ]
+
+    cleaned = clean_pages(pages)
+
+    assert "Alpha evidence" in cleaned
+    assert "Beta evidence" in cleaned
+    assert "Gamma evidence" in cleaned
+    tokens = cleaned.split()
+    assert "1" not in tokens
+    assert "2" not in tokens
+    assert "3" not in tokens
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        ("A cost-\neffective method.", "cost-effective"),
+        ("A risk-\naware controller.", "risk-aware"),
+    ],
+)
+def test_cleaner_preserves_ambiguous_compound_hyphens(
+    source: str,
+    expected: str,
+) -> None:
+    assert expected in clean_pages([source])
 
 
 def test_cleaned_paper_preserves_source_page_traceability() -> None:

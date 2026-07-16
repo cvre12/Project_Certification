@@ -18,7 +18,7 @@ test = [
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["project_report*"]
+include = ["project_report", "project_report.*"]
 namespaces = false
 
 [tool.pytest.ini_options]
