@@ -1,0 +1,4 @@
+# Preserve immutable Dify oracle bytes, including source-authored trailing spaces.
+references/dify-prompts/** -text whitespace=-blank-at-eol,-blank-at-eof
+references/dify-code/** -text whitespace=-blank-at-eol,-blank-at-eof
+references/dify-dataflow/** -text

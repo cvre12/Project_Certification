@@ -1,0 +1,1058 @@
+{
+  "code_node_count": 9,
+  "code_nodes": {
+    "17666406924790": {
+      "chars": 517,
+      "node_id": "17666406924790",
+      "sha256": "f40e30342bf765dde2bf286d468aabebaba571dd9fb28414895e44bb860a8439",
+      "title": "规模"
+    },
+    "17666411303150": {
+      "chars": 1375,
+      "node_id": "17666411303150",
+      "sha256": "9c623f2f12157f23a67604e08fd86e93496b46d830fc4add25c848a15420ca81",
+      "title": "格式"
+    },
+    "17683822606340": {
+      "chars": 921,
+      "node_id": "17683822606340",
+      "sha256": "352f1de78851ad3d82a0163cfba5e4ae60a616adf902a128b8354e9d9498e230",
+      "title": "目标-表格"
+    },
+    "17683823302440": {
+      "chars": 6053,
+      "node_id": "17683823302440",
+      "sha256": "e47d4e23ab1745da2946f94d63c0f886f5273f4a95b32bb38ad0dc2b5df210b1",
+      "title": "内容-表格"
+    },
+    "17683823313130": {
+      "chars": 3414,
+      "node_id": "17683823313130",
+      "sha256": "f9493f2cc59b932198c5fc924896e5df4418599e1a217a785b1877691250c449",
+      "title": "成果-表格"
+    },
+    "1773631151001": {
+      "chars": 86599,
+      "node_id": "1773631151001",
+      "sha256": "4b6c49d71ebb531bd04490088e3a6bf21d57f40c5ddc1c2c69be383aefc672d3",
+      "title": "样式注册表"
+    },
+    "1773631152001": {
+      "chars": 15283,
+      "node_id": "1773631152001",
+      "sha256": "a7645521a8f0a4765a57807c0d781a8ce24f305fe1e0e17598ae6cbaadc44c15",
+      "title": "样式维度选择器"
+    },
+    "1773631153001": {
+      "chars": 10006,
+      "node_id": "1773631153001",
+      "sha256": "bc0f231b47417a6bba5533becaa783d94e5a67c5d2b00192af6f1b7232a9c0fa",
+      "title": "样式装配器"
+    },
+    "17736311579330": {
+      "chars": 1509,
+      "node_id": "17736311579330",
+      "sha256": "156ba0d1727bec590e00da07f9499615e4a680334529475caeb3f40ba9d6d5c1",
+      "title": "样式兼容导出"
+    }
+  },
+  "dataflow_artifact": "dify-dataflow/manifest.json",
+  "dataflow_edge_count": 46,
+  "dataflow_node_count": 42,
+  "dataflow_sha256": "5eef35c6cbcf912474568cdf75fc606b209ba46d29851d751d7263e8399439d4",
+  "dataflow_workflow": "dify-dataflow/workflow.md",
+  "dataflow_workflow_sha256": "21d725fe0570d17225d8125a3f2d1fab624dc1b74ab68a17662c6b6ac89f6b91",
+  "llm_node_count": 19,
+  "prompt_nodes": {
+    "1763098408846": {
+      "character_counts": {
+        "system": 650
+      },
+      "hashes": {
+        "system": "b98879303d153e0345f21c686464e1d3061d6d4e74805864b46b3a068c1085b1"
+      },
+      "node_id": "1763098408846",
+      "references": [],
+      "roles": [
+        "system"
+      ],
+      "system_chars": 650,
+      "title": "虚构名字"
+    },
+    "1763520306068": {
+      "character_counts": {
+        "system": 1776,
+        "user": 97
+      },
+      "hashes": {
+        "system": "aec33e463505ca1e960440209a06d518a4ae1ed6006ae24041c3d4d647447070",
+        "user": "5602703648bce0aa015399a1faff053d32c9142ec66665eea0f5711e0b5ea895"
+      },
+      "node_id": "1763520306068",
+      "references": [
+        "1762394282563.person"
+      ],
+      "roles": [
+        "system",
+        "user"
+      ],
+      "system_chars": 1776,
+      "title": "公司业务"
+    },
+    "1766111897745": {
+      "character_counts": {
+        "system": 3250
+      },
+      "hashes": {
+        "system": "e1e55765e8b5ca30bf1a6b1a2e80ca3b8c6cce0ae30ed9938eb1201376a6fcc7"
+      },
+      "node_id": "1766111897745",
+      "references": [
+        "1762394282563.paixu",
+        "1762394282563.person",
+        "1763098408846.text",
+        "1766481043855.text",
+        "17666406924790.document_type"
+      ],
+      "roles": [
+        "system"
+      ],
+      "system_chars": 3250,
+      "title": "团队构成"
+    },
+    "1766208802413": {
+      "character_counts": {
+        "system": 3805,
+        "user": 88
+      },
+      "hashes": {
+        "system": "9c6450504435c4e89ef764a378df24bbfa737e3a218729e68ba397575e0bcc7e",
+        "user": "4ff8bdabd7b01d2804f1e0aca8e5035479d0fcbc9d5085bde6372315b4a5d0a9"
+      },
+      "node_id": "1766208802413",
+      "references": [
+        "1762394282563.person",
+        "1763520306068.text",
+        "1766111897745.text",
+        "1766373533955.gaishu",
+        "1766481043855.text"
+      ],
+      "roles": [
+        "system",
+        "user"
+      ],
+      "system_chars": 3805,
+      "title": "题目 + 详细执行摘要"
+    },
+    "1766208886850": {
+      "character_counts": {
+        "system": 3931,
+        "user": 88
+      },
+      "hashes": {
+        "system": "6f91e119263928d1f2dbdc6793eaa351622903bd737f7ece47dd524ed9b9978f",
+        "user": "4ff8bdabd7b01d2804f1e0aca8e5035479d0fcbc9d5085bde6372315b4a5d0a9"
+      },
+      "node_id": "1766208886850",
+      "references": [
+        "1762394282563.person",
+        "1763520306068.text",
+        "1766111897745.text",
+        "1766373533955.back",
+        "1766481043855.text",
+        "17666411303150.document_type",
+        "17683822606340.document_type"
+      ],
+      "roles": [
+        "system",
+        "user"
+      ],
+      "system_chars": 3931,
+      "title": "项目目标与核心技术指标"
+    },
+    "1766209161151": {
+      "character_counts": {
+        "system": 4139,
+        "user": 88
+      },
+      "hashes": {
+        "system": "eb096d0a4f1eb33016fac4365f639e7e72438d9db2cf654eba797bf048c265f2",
+        "user": "4ff8bdabd7b01d2804f1e0aca8e5035479d0fcbc9d5085bde6372315b4a5d0a9"
+      },
+      "node_id": "1766209161151",
+      "references": [
+        "1762394282563.person",
+        "1763520306068.text",
+        "1766111897745.text",
+        "1766373533955.content",
+        "1766481043855.text",
+        "17683823313130.document_type"
+      ],
+      "roles": [
+        "system",
+        "user"
+      ],
+      "system_chars": 4139,
+      "title": " 预期成果与影响"
+    },
+    "1766373136953": {
+      "character_counts": {
+        "system": 352
+      },
+      "hashes": {
+        "system": "982f2671dae4147d3abab40c6788f4b3e03833ff52f28418222d690b2350c0ed"
+      },
+      "node_id": "1766373136953",
+      "references": [
+        "1762394282563.number"
+      ],
+      "roles": [
+        "system"
+      ],
+      "system_chars": 352,
+      "title": "字数分配"
+    },
+    "1766481043855": {
+      "character_counts": {
+        "system": 969
+      },
+      "hashes": {
+        "system": "1e9efb79763d2a74683697db3be36e2fdae04b4316e19afdcfd4e34b1b8160c9"
+      },
+      "node_id": "1766481043855",
+      "references": [
+        "1763025017591.text"
+      ],
+      "roles": [
+        "system"
+      ],
+      "system_chars": 969,
+      "title": "提炼"
+    },
+    "1770180067687": {
+      "character_counts": {
+        "system": 3435,
+        "user": 88
+      },
+      "hashes": {
+        "system": "71fe0b92d6900a2321b7ffbdb437e4c78fca9aa86f2a407cf4e466ee0cd752e4",
+        "user": "4ff8bdabd7b01d2804f1e0aca8e5035479d0fcbc9d5085bde6372315b4a5d0a9"
+      },
+      "node_id": "1770180067687",
+      "references": [
+        "1762394282563.person",
+        "1763520306068.text",
+        "1766111897745.text",
+        "1766373533955.future",
+        "1766481043855.text"
+      ],
+      "roles": [
+        "system",
+        "user"
+      ],
+      "system_chars": 3435,
+      "title": "LLM 17"
+    },
+    "1773625948669": {
+      "character_counts": {
+        "system": 15866,
+        "user": 6980
+      },
+      "hashes": {
+        "system": "be39517ccf3f737763cc5c43a45a58b36d3f27d71bdfa2bf630b3db0a29e04e4",
+        "user": "674e60a3a043ec71fe6e6b5f7c239296dd72f583528aae63b898df31b33f8f00"
+      },
+      "node_id": "1773625948669",
+      "references": [
+        "1762394282563.style_override",
+        "1766111897745.text",
+        "1766208802413.text",
+        "1766208886850.text",
+        "1766209161151.text",
+        "1770180067687.text",
+        "17736311579330.accent",
+        "17736311579330.body_column_mode",
+        "17736311579330.cover_frame_guidance",
+        "17736311579330.cover_frame_mode",
+        "17736311579330.cover_guidance",
+        "17736311579330.cover_layout",
+        "17736311579330.divider_guidance",
+        "17736311579330.divider_system",
+        "17736311579330.list_guidance",
+        "17736311579330.list_treatment",
+        "17736311579330.neutral_bg",
+        "17736311579330.page_geometry_guidance",
+        "17736311579330.page_side_margin",
+        "17736311579330.palette_name",
+        "17736311579330.primary",
+        "17736311579330.restrained_geometry_guidance",
+        "17736311579330.restrained_geometry_motif",
+        "17736311579330.restrained_geometry_placement",
+        "17736311579330.restrained_geometry_placement_guidance",
+        "17736311579330.rhythm_guidance",
+        "17736311579330.secondary",
+        "17736311579330.section_guidance",
+        "17736311579330.section_opening",
+        "17736311579330.section_shell",
+        "17736311579330.section_shell_guidance",
+        "17736311579330.skeleton",
+        "17736311579330.skeleton_guidance",
+        "17736311579330.spacing_rhythm",
+        "17736311579330.style_id",
+        "17736311579330.style_json",
+        "17736311579330.subtitle_guidance",
+        "17736311579330.subtitle_mode",
+        "17736311579330.summary_guidance",
+        "17736311579330.summary_treatment",
+        "17736311579330.table_guidance",
+        "17736311579330.table_style",
+        "17736311579330.title_accent_guidance",
+        "17736311579330.title_accent_mode",
+        "17736311579330.title_alignment_guidance",
+        "17736311579330.title_alignment_mode",
+        "17736311579330.title_case_guidance",
+        "17736311579330.title_case_mode",
+        "17736311579330.title_decoration_guidance",
+        "17736311579330.title_decoration_mode",
+        "17736311579330.title_fg",
+        "17736311579330.title_guidance",
+        "17736311579330.title_scale_guidance",
+        "17736311579330.title_scale_mode",
+        "17736311579330.title_surface_guidance",
+        "17736311579330.title_surface_mode",
+        "17736311579330.title_system",
+        "17736311579330.toc_policy",
+        "17736311579330.total_combinations",
+        "17736311579330.typography_guidance",
+        "17736311579330.typography_mode"
+      ],
+      "roles": [
+        "system",
+        "user"
+      ],
+      "system_chars": 15866,
+      "title": "LLM 23"
+    },
+    "17736259642600": {
+      "character_counts": {
+        "system": 15530,
+        "user": 6617
+      },
+      "hashes": {
+        "system": "591c1bc806214582db071e605db8d9f176c91203c592492d99279dc29a81d19b",
+        "user": "f4e16b71fc9fcd026c13d78f789b8b1c241520f913a6f876161204166647e708"
+      },
+      "node_id": "17736259642600",
+      "references": [
+        "1762394282563.style_override",
+        "1766111897745.text",
+        "1766208802413.text",
+        "1766208886850.text",
+        "1766209161151.text",
+        "1770180067687.text",
+        "17736311579330.accent",
+        "17736311579330.body_column_mode",
+        "17736311579330.cover_frame_guidance",
+        "17736311579330.cover_frame_mode",
+        "17736311579330.cover_guidance",
+        "17736311579330.cover_layout",
+        "17736311579330.divider_guidance",
+        "17736311579330.divider_system",
+        "17736311579330.list_guidance",
+        "17736311579330.list_treatment",
+        "17736311579330.neutral_bg",
+        "17736311579330.page_geometry_guidance",
+        "17736311579330.page_side_margin",
+        "17736311579330.palette_name",
+        "17736311579330.primary",
+        "17736311579330.restrained_geometry_guidance",
+        "17736311579330.restrained_geometry_motif",
+        "17736311579330.restrained_geometry_placement",
+        "17736311579330.restrained_geometry_placement_guidance",
+        "17736311579330.rhythm_guidance",
+        "17736311579330.secondary",
+        "17736311579330.section_guidance",
+        "17736311579330.section_opening",
+        "17736311579330.section_shell",
+        "17736311579330.section_shell_guidance",
+        "17736311579330.skeleton",
+        "17736311579330.skeleton_guidance",
+        "17736311579330.spacing_rhythm",
+        "17736311579330.style_id",
+        "17736311579330.style_json",
+        "17736311579330.subtitle_guidance",
+        "17736311579330.subtitle_mode",
+        "17736311579330.summary_guidance",
+        "17736311579330.summary_treatment",
+        "17736311579330.table_guidance",
+        "17736311579330.table_style",
+        "17736311579330.title_accent_guidance",
+        "17736311579330.title_accent_mode",
+        "17736311579330.title_alignment_guidance",
+        "17736311579330.title_alignment_mode",
+        "17736311579330.title_case_guidance",
+        "17736311579330.title_case_mode",
+        "17736311579330.title_decoration_guidance",
+        "17736311579330.title_decoration_mode",
+        "17736311579330.title_fg",
+        "17736311579330.title_guidance",
+        "17736311579330.title_scale_guidance",
+        "17736311579330.title_scale_mode",
+        "17736311579330.title_surface_guidance",
+        "17736311579330.title_surface_mode",
+        "17736311579330.title_system",
+        "17736311579330.toc_policy",
+        "17736311579330.total_combinations",
+        "17736311579330.typography_guidance",
+        "17736311579330.typography_mode"
+      ],
+      "roles": [
+        "system",
+        "user"
+      ],
+      "system_chars": 15530,
+      "title": "LLM 23 (1)"
+    },
+    "17736259646320": {
+      "character_counts": {
+        "system": 15872,
+        "user": 6879
+      },
+      "hashes": {
+        "system": "e161cf92e81d0cfebcddc6e6a650435c6440ad3767789550ba9ae646e97e7430",
+        "user": "d60e97f037286ee76c04c81c2f1b63d899ee20811ba1ca7dc17fce9f9f291157"
+      },
+      "node_id": "17736259646320",
+      "references": [
+        "1762394282563.style_override",
+        "1766111897745.text",
+        "1766208802413.text",
+        "1766208886850.text",
+        "1766209161151.text",
+        "1770180067687.text",
+        "17736311579330.accent",
+        "17736311579330.body_column_mode",
+        "17736311579330.cover_frame_guidance",
+        "17736311579330.cover_frame_mode",
+        "17736311579330.cover_guidance",
+        "17736311579330.cover_layout",
+        "17736311579330.divider_guidance",
+        "17736311579330.divider_system",
+        "17736311579330.list_guidance",
+        "17736311579330.list_treatment",
+        "17736311579330.neutral_bg",
+        "17736311579330.page_geometry_guidance",
+        "17736311579330.page_side_margin",
+        "17736311579330.palette_name",
+        "17736311579330.primary",
+        "17736311579330.restrained_geometry_guidance",
+        "17736311579330.restrained_geometry_motif",
+        "17736311579330.restrained_geometry_placement",
+        "17736311579330.restrained_geometry_placement_guidance",
+        "17736311579330.rhythm_guidance",
+        "17736311579330.secondary",
+        "17736311579330.section_guidance",
+        "17736311579330.section_opening",
+        "17736311579330.section_shell",
+        "17736311579330.section_shell_guidance",
+        "17736311579330.skeleton",
+        "17736311579330.skeleton_guidance",
+        "17736311579330.spacing_rhythm",
+        "17736311579330.style_id",
+        "17736311579330.style_json",
+        "17736311579330.subtitle_guidance",
+        "17736311579330.subtitle_mode",
+        "17736311579330.summary_guidance",
+        "17736311579330.summary_treatment",
+        "17736311579330.table_guidance",
+        "17736311579330.table_style",
+        "17736311579330.title_accent_guidance",
+        "17736311579330.title_accent_mode",
+        "17736311579330.title_alignment_guidance",
+        "17736311579330.title_alignment_mode",
+        "17736311579330.title_case_guidance",
+        "17736311579330.title_case_mode",
+        "17736311579330.title_decoration_guidance",
+        "17736311579330.title_decoration_mode",
+        "17736311579330.title_fg",
+        "17736311579330.title_guidance",
+        "17736311579330.title_scale_guidance",
+        "17736311579330.title_scale_mode",
+        "17736311579330.title_surface_guidance",
+        "17736311579330.title_surface_mode",
+        "17736311579330.title_system",
+        "17736311579330.toc_policy",
+        "17736311579330.total_combinations",
+        "17736311579330.typography_guidance",
+        "17736311579330.typography_mode"
+      ],
+      "roles": [
+        "system",
+        "user"
+      ],
+      "system_chars": 15872,
+      "title": "LLM 23 (1)"
+    },
+    "17736259649330": {
+      "character_counts": {
+        "system": 15895,
+        "user": 6877
+      },
+      "hashes": {
+        "system": "212d20fabb93169fcd015c20ff74ee6012147802b8ca921cca4280f1b5fc08db",
+        "user": "076a15598065fa5620c80a3b39492c0f1653e2f1dabe7cc208c7bf92d4ddb507"
+      },
+      "node_id": "17736259649330",
+      "references": [
+        "1762394282563.style_override",
+        "1766111897745.text",
+        "1766208802413.text",
+        "1766208886850.text",
+        "1766209161151.text",
+        "1770180067687.text",
+        "17736311579330.accent",
+        "17736311579330.body_column_mode",
+        "17736311579330.cover_frame_guidance",
+        "17736311579330.cover_frame_mode",
+        "17736311579330.cover_guidance",
+        "17736311579330.cover_layout",
+        "17736311579330.divider_guidance",
+        "17736311579330.divider_system",
+        "17736311579330.list_guidance",
+        "17736311579330.list_treatment",
+        "17736311579330.neutral_bg",
+        "17736311579330.page_geometry_guidance",
+        "17736311579330.page_side_margin",
+        "17736311579330.palette_name",
+        "17736311579330.primary",
+        "17736311579330.restrained_geometry_guidance",
+        "17736311579330.restrained_geometry_motif",
+        "17736311579330.restrained_geometry_placement",
+        "17736311579330.restrained_geometry_placement_guidance",
+        "17736311579330.rhythm_guidance",
+        "17736311579330.secondary",
+        "17736311579330.section_guidance",
+        "17736311579330.section_opening",
+        "17736311579330.section_shell",
+        "17736311579330.section_shell_guidance",
+        "17736311579330.skeleton",
+        "17736311579330.skeleton_guidance",
+        "17736311579330.spacing_rhythm",
+        "17736311579330.style_id",
+        "17736311579330.style_json",
+        "17736311579330.subtitle_guidance",
+        "17736311579330.subtitle_mode",
+        "17736311579330.summary_guidance",
+        "17736311579330.summary_treatment",
+        "17736311579330.table_guidance",
+        "17736311579330.table_style",
+        "17736311579330.title_accent_guidance",
+        "17736311579330.title_accent_mode",
+        "17736311579330.title_alignment_guidance",
+        "17736311579330.title_alignment_mode",
+        "17736311579330.title_case_guidance",
+        "17736311579330.title_case_mode",
+        "17736311579330.title_decoration_guidance",
+        "17736311579330.title_decoration_mode",
+        "17736311579330.title_fg",
+        "17736311579330.title_guidance",
+        "17736311579330.title_scale_guidance",
+        "17736311579330.title_scale_mode",
+        "17736311579330.title_surface_guidance",
+        "17736311579330.title_surface_mode",
+        "17736311579330.title_system",
+        "17736311579330.toc_policy",
+        "17736311579330.total_combinations",
+        "17736311579330.typography_guidance",
+        "17736311579330.typography_mode"
+      ],
+      "roles": [
+        "system",
+        "user"
+      ],
+      "system_chars": 15895,
+      "title": "LLM 23 (1)"
+    },
+    "17736259651180": {
+      "character_counts": {
+        "system": 15894,
+        "user": 6921
+      },
+      "hashes": {
+        "system": "2843bdd72db9d72614782fca18f11bc6e20267dfdbe3e38cc55cc891eda4ff0d",
+        "user": "27cb386cb1a0f731cf21f0e30d090d9f61d9ec2f42f3ba6fb6378326943cd197"
+      },
+      "node_id": "17736259651180",
+      "references": [
+        "1762394282563.style_override",
+        "1766111897745.text",
+        "1766208802413.text",
+        "1766208886850.text",
+        "1766209161151.text",
+        "1770180067687.text",
+        "17736311579330.accent",
+        "17736311579330.body_column_mode",
+        "17736311579330.cover_frame_guidance",
+        "17736311579330.cover_frame_mode",
+        "17736311579330.cover_guidance",
+        "17736311579330.cover_layout",
+        "17736311579330.divider_guidance",
+        "17736311579330.divider_system",
+        "17736311579330.list_guidance",
+        "17736311579330.list_treatment",
+        "17736311579330.neutral_bg",
+        "17736311579330.page_geometry_guidance",
+        "17736311579330.page_side_margin",
+        "17736311579330.palette_name",
+        "17736311579330.primary",
+        "17736311579330.restrained_geometry_guidance",
+        "17736311579330.restrained_geometry_motif",
+        "17736311579330.restrained_geometry_placement",
+        "17736311579330.restrained_geometry_placement_guidance",
+        "17736311579330.rhythm_guidance",
+        "17736311579330.secondary",
+        "17736311579330.section_guidance",
+        "17736311579330.section_opening",
+        "17736311579330.section_shell",
+        "17736311579330.section_shell_guidance",
+        "17736311579330.skeleton",
+        "17736311579330.skeleton_guidance",
+        "17736311579330.spacing_rhythm",
+        "17736311579330.style_id",
+        "17736311579330.style_json",
+        "17736311579330.subtitle_guidance",
+        "17736311579330.subtitle_mode",
+        "17736311579330.summary_guidance",
+        "17736311579330.summary_treatment",
+        "17736311579330.table_guidance",
+        "17736311579330.table_style",
+        "17736311579330.title_accent_guidance",
+        "17736311579330.title_accent_mode",
+        "17736311579330.title_alignment_guidance",
+        "17736311579330.title_alignment_mode",
+        "17736311579330.title_case_guidance",
+        "17736311579330.title_case_mode",
+        "17736311579330.title_decoration_guidance",
+        "17736311579330.title_decoration_mode",
+        "17736311579330.title_fg",
+        "17736311579330.title_guidance",
+        "17736311579330.title_scale_guidance",
+        "17736311579330.title_scale_mode",
+        "17736311579330.title_surface_guidance",
+        "17736311579330.title_surface_mode",
+        "17736311579330.title_system",
+        "17736311579330.toc_policy",
+        "17736311579330.total_combinations",
+        "17736311579330.typography_guidance",
+        "17736311579330.typography_mode"
+      ],
+      "roles": [
+        "system",
+        "user"
+      ],
+      "system_chars": 15894,
+      "title": "LLM 23 (1)"
+    },
+    "17736259711820": {
+      "character_counts": {
+        "system": 15894,
+        "user": 6865
+      },
+      "hashes": {
+        "system": "2843bdd72db9d72614782fca18f11bc6e20267dfdbe3e38cc55cc891eda4ff0d",
+        "user": "d296b29d2c877f7758fe05e14be041eaef6907e58f3d0c38b8266cb0df1e50bd"
+      },
+      "node_id": "17736259711820",
+      "references": [
+        "1762394282563.style_override",
+        "1766111897745.text",
+        "1766208802413.text",
+        "1766208886850.text",
+        "1766209161151.text",
+        "1770180067687.text",
+        "17736311579330.accent",
+        "17736311579330.body_column_mode",
+        "17736311579330.cover_frame_guidance",
+        "17736311579330.cover_frame_mode",
+        "17736311579330.cover_guidance",
+        "17736311579330.cover_layout",
+        "17736311579330.divider_guidance",
+        "17736311579330.divider_system",
+        "17736311579330.list_guidance",
+        "17736311579330.list_treatment",
+        "17736311579330.neutral_bg",
+        "17736311579330.page_geometry_guidance",
+        "17736311579330.page_side_margin",
+        "17736311579330.palette_name",
+        "17736311579330.primary",
+        "17736311579330.restrained_geometry_guidance",
+        "17736311579330.restrained_geometry_motif",
+        "17736311579330.restrained_geometry_placement",
+        "17736311579330.restrained_geometry_placement_guidance",
+        "17736311579330.rhythm_guidance",
+        "17736311579330.secondary",
+        "17736311579330.section_guidance",
+        "17736311579330.section_opening",
+        "17736311579330.section_shell",
+        "17736311579330.section_shell_guidance",
+        "17736311579330.skeleton",
+        "17736311579330.skeleton_guidance",
+        "17736311579330.spacing_rhythm",
+        "17736311579330.style_id",
+        "17736311579330.style_json",
+        "17736311579330.subtitle_guidance",
+        "17736311579330.subtitle_mode",
+        "17736311579330.summary_guidance",
+        "17736311579330.summary_treatment",
+        "17736311579330.table_guidance",
+        "17736311579330.table_style",
+        "17736311579330.title_accent_guidance",
+        "17736311579330.title_accent_mode",
+        "17736311579330.title_alignment_guidance",
+        "17736311579330.title_alignment_mode",
+        "17736311579330.title_case_guidance",
+        "17736311579330.title_case_mode",
+        "17736311579330.title_decoration_guidance",
+        "17736311579330.title_decoration_mode",
+        "17736311579330.title_fg",
+        "17736311579330.title_guidance",
+        "17736311579330.title_scale_guidance",
+        "17736311579330.title_scale_mode",
+        "17736311579330.title_surface_guidance",
+        "17736311579330.title_surface_mode",
+        "17736311579330.title_system",
+        "17736311579330.toc_policy",
+        "17736311579330.total_combinations",
+        "17736311579330.typography_guidance",
+        "17736311579330.typography_mode"
+      ],
+      "roles": [
+        "system",
+        "user"
+      ],
+      "system_chars": 15894,
+      "title": "LLM 23 (1)"
+    },
+    "1773631522424": {
+      "character_counts": {
+        "system": 15894,
+        "user": 6872
+      },
+      "hashes": {
+        "system": "2843bdd72db9d72614782fca18f11bc6e20267dfdbe3e38cc55cc891eda4ff0d",
+        "user": "06ae7b9fa742c295cfa14ee82d9f37f1c566b90de8929b5956b5269a28e3821f"
+      },
+      "node_id": "1773631522424",
+      "references": [
+        "1762394282563.style_override",
+        "1766111897745.text",
+        "1766208802413.text",
+        "1766208886850.text",
+        "1766209161151.text",
+        "1770180067687.text",
+        "17736311579330.accent",
+        "17736311579330.body_column_mode",
+        "17736311579330.cover_frame_guidance",
+        "17736311579330.cover_frame_mode",
+        "17736311579330.cover_guidance",
+        "17736311579330.cover_layout",
+        "17736311579330.divider_guidance",
+        "17736311579330.divider_system",
+        "17736311579330.list_guidance",
+        "17736311579330.list_treatment",
+        "17736311579330.neutral_bg",
+        "17736311579330.page_geometry_guidance",
+        "17736311579330.page_side_margin",
+        "17736311579330.palette_name",
+        "17736311579330.primary",
+        "17736311579330.restrained_geometry_guidance",
+        "17736311579330.restrained_geometry_motif",
+        "17736311579330.restrained_geometry_placement",
+        "17736311579330.restrained_geometry_placement_guidance",
+        "17736311579330.rhythm_guidance",
+        "17736311579330.secondary",
+        "17736311579330.section_guidance",
+        "17736311579330.section_opening",
+        "17736311579330.section_shell",
+        "17736311579330.section_shell_guidance",
+        "17736311579330.skeleton",
+        "17736311579330.skeleton_guidance",
+        "17736311579330.spacing_rhythm",
+        "17736311579330.style_id",
+        "17736311579330.style_json",
+        "17736311579330.subtitle_guidance",
+        "17736311579330.subtitle_mode",
+        "17736311579330.summary_guidance",
+        "17736311579330.summary_treatment",
+        "17736311579330.table_guidance",
+        "17736311579330.table_style",
+        "17736311579330.title_accent_guidance",
+        "17736311579330.title_accent_mode",
+        "17736311579330.title_alignment_guidance",
+        "17736311579330.title_alignment_mode",
+        "17736311579330.title_case_guidance",
+        "17736311579330.title_case_mode",
+        "17736311579330.title_decoration_guidance",
+        "17736311579330.title_decoration_mode",
+        "17736311579330.title_fg",
+        "17736311579330.title_guidance",
+        "17736311579330.title_scale_guidance",
+        "17736311579330.title_scale_mode",
+        "17736311579330.title_surface_guidance",
+        "17736311579330.title_surface_mode",
+        "17736311579330.title_system",
+        "17736311579330.toc_policy",
+        "17736311579330.total_combinations",
+        "17736311579330.typography_guidance",
+        "17736311579330.typography_mode"
+      ],
+      "roles": [
+        "system",
+        "user"
+      ],
+      "system_chars": 15894,
+      "title": "LLM 21"
+    },
+    "17736315304310": {
+      "character_counts": {
+        "system": 15894,
+        "user": 6844
+      },
+      "hashes": {
+        "system": "2843bdd72db9d72614782fca18f11bc6e20267dfdbe3e38cc55cc891eda4ff0d",
+        "user": "affbb8fe58fd040748bb87a7901aa2cffb6d6107f12e8996a3c46599217d5230"
+      },
+      "node_id": "17736315304310",
+      "references": [
+        "1762394282563.style_override",
+        "1766111897745.text",
+        "1766208802413.text",
+        "1766208886850.text",
+        "1766209161151.text",
+        "1770180067687.text",
+        "17736311579330.accent",
+        "17736311579330.body_column_mode",
+        "17736311579330.cover_frame_guidance",
+        "17736311579330.cover_frame_mode",
+        "17736311579330.cover_guidance",
+        "17736311579330.cover_layout",
+        "17736311579330.divider_guidance",
+        "17736311579330.divider_system",
+        "17736311579330.list_guidance",
+        "17736311579330.list_treatment",
+        "17736311579330.neutral_bg",
+        "17736311579330.page_geometry_guidance",
+        "17736311579330.page_side_margin",
+        "17736311579330.palette_name",
+        "17736311579330.primary",
+        "17736311579330.restrained_geometry_guidance",
+        "17736311579330.restrained_geometry_motif",
+        "17736311579330.restrained_geometry_placement",
+        "17736311579330.restrained_geometry_placement_guidance",
+        "17736311579330.rhythm_guidance",
+        "17736311579330.secondary",
+        "17736311579330.section_guidance",
+        "17736311579330.section_opening",
+        "17736311579330.section_shell",
+        "17736311579330.section_shell_guidance",
+        "17736311579330.skeleton",
+        "17736311579330.skeleton_guidance",
+        "17736311579330.spacing_rhythm",
+        "17736311579330.style_id",
+        "17736311579330.style_json",
+        "17736311579330.subtitle_guidance",
+        "17736311579330.subtitle_mode",
+        "17736311579330.summary_guidance",
+        "17736311579330.summary_treatment",
+        "17736311579330.table_guidance",
+        "17736311579330.table_style",
+        "17736311579330.title_accent_guidance",
+        "17736311579330.title_accent_mode",
+        "17736311579330.title_alignment_guidance",
+        "17736311579330.title_alignment_mode",
+        "17736311579330.title_case_guidance",
+        "17736311579330.title_case_mode",
+        "17736311579330.title_decoration_guidance",
+        "17736311579330.title_decoration_mode",
+        "17736311579330.title_fg",
+        "17736311579330.title_guidance",
+        "17736311579330.title_scale_guidance",
+        "17736311579330.title_scale_mode",
+        "17736311579330.title_surface_guidance",
+        "17736311579330.title_surface_mode",
+        "17736311579330.title_system",
+        "17736311579330.toc_policy",
+        "17736311579330.total_combinations",
+        "17736311579330.typography_guidance",
+        "17736311579330.typography_mode"
+      ],
+      "roles": [
+        "system",
+        "user"
+      ],
+      "system_chars": 15894,
+      "title": "LLM 21 (1)"
+    },
+    "17736315326140": {
+      "character_counts": {
+        "system": 15894,
+        "user": 6883
+      },
+      "hashes": {
+        "system": "2843bdd72db9d72614782fca18f11bc6e20267dfdbe3e38cc55cc891eda4ff0d",
+        "user": "4c17e09bf73d6ecdc4c3eb6902ddc5139dd4340db5c4e2a4d29662d1052c92a7"
+      },
+      "node_id": "17736315326140",
+      "references": [
+        "1762394282563.style_override",
+        "1766111897745.text",
+        "1766208802413.text",
+        "1766208886850.text",
+        "1766209161151.text",
+        "1770180067687.text",
+        "17736311579330.accent",
+        "17736311579330.body_column_mode",
+        "17736311579330.cover_frame_guidance",
+        "17736311579330.cover_frame_mode",
+        "17736311579330.cover_guidance",
+        "17736311579330.cover_layout",
+        "17736311579330.divider_guidance",
+        "17736311579330.divider_system",
+        "17736311579330.list_guidance",
+        "17736311579330.list_treatment",
+        "17736311579330.neutral_bg",
+        "17736311579330.page_geometry_guidance",
+        "17736311579330.page_side_margin",
+        "17736311579330.palette_name",
+        "17736311579330.primary",
+        "17736311579330.restrained_geometry_guidance",
+        "17736311579330.restrained_geometry_motif",
+        "17736311579330.restrained_geometry_placement",
+        "17736311579330.restrained_geometry_placement_guidance",
+        "17736311579330.rhythm_guidance",
+        "17736311579330.secondary",
+        "17736311579330.section_guidance",
+        "17736311579330.section_opening",
+        "17736311579330.section_shell",
+        "17736311579330.section_shell_guidance",
+        "17736311579330.skeleton",
+        "17736311579330.skeleton_guidance",
+        "17736311579330.spacing_rhythm",
+        "17736311579330.style_id",
+        "17736311579330.style_json",
+        "17736311579330.subtitle_guidance",
+        "17736311579330.subtitle_mode",
+        "17736311579330.summary_guidance",
+        "17736311579330.summary_treatment",
+        "17736311579330.table_guidance",
+        "17736311579330.table_style",
+        "17736311579330.title_accent_guidance",
+        "17736311579330.title_accent_mode",
+        "17736311579330.title_alignment_guidance",
+        "17736311579330.title_alignment_mode",
+        "17736311579330.title_case_guidance",
+        "17736311579330.title_case_mode",
+        "17736311579330.title_decoration_guidance",
+        "17736311579330.title_decoration_mode",
+        "17736311579330.title_fg",
+        "17736311579330.title_guidance",
+        "17736311579330.title_scale_guidance",
+        "17736311579330.title_scale_mode",
+        "17736311579330.title_surface_guidance",
+        "17736311579330.title_surface_mode",
+        "17736311579330.title_system",
+        "17736311579330.toc_policy",
+        "17736311579330.total_combinations",
+        "17736311579330.typography_guidance",
+        "17736311579330.typography_mode"
+      ],
+      "roles": [
+        "system",
+        "user"
+      ],
+      "system_chars": 15894,
+      "title": "LLM 21 (1)"
+    },
+    "17736315368000": {
+      "character_counts": {
+        "system": 15894,
+        "user": 6821
+      },
+      "hashes": {
+        "system": "2843bdd72db9d72614782fca18f11bc6e20267dfdbe3e38cc55cc891eda4ff0d",
+        "user": "29b0fb4f735dc13664a94db6b68e8e78ab56a55213c45ff7b38a9148302544ad"
+      },
+      "node_id": "17736315368000",
+      "references": [
+        "1762394282563.style_override",
+        "1766111897745.text",
+        "1766208802413.text",
+        "1766208886850.text",
+        "1766209161151.text",
+        "1770180067687.text",
+        "17736311579330.accent",
+        "17736311579330.body_column_mode",
+        "17736311579330.cover_frame_guidance",
+        "17736311579330.cover_frame_mode",
+        "17736311579330.cover_guidance",
+        "17736311579330.cover_layout",
+        "17736311579330.divider_guidance",
+        "17736311579330.divider_system",
+        "17736311579330.list_guidance",
+        "17736311579330.list_treatment",
+        "17736311579330.neutral_bg",
+        "17736311579330.page_geometry_guidance",
+        "17736311579330.page_side_margin",
+        "17736311579330.palette_name",
+        "17736311579330.primary",
+        "17736311579330.restrained_geometry_guidance",
+        "17736311579330.restrained_geometry_motif",
+        "17736311579330.restrained_geometry_placement",
+        "17736311579330.restrained_geometry_placement_guidance",
+        "17736311579330.rhythm_guidance",
+        "17736311579330.secondary",
+        "17736311579330.section_guidance",
+        "17736311579330.section_opening",
+        "17736311579330.section_shell",
+        "17736311579330.section_shell_guidance",
+        "17736311579330.skeleton",
+        "17736311579330.skeleton_guidance",
+        "17736311579330.spacing_rhythm",
+        "17736311579330.style_id",
+        "17736311579330.style_json",
+        "17736311579330.subtitle_guidance",
+        "17736311579330.subtitle_mode",
+        "17736311579330.summary_guidance",
+        "17736311579330.summary_treatment",
+        "17736311579330.table_guidance",
+        "17736311579330.table_style",
+        "17736311579330.title_accent_guidance",
+        "17736311579330.title_accent_mode",
+        "17736311579330.title_alignment_guidance",
+        "17736311579330.title_alignment_mode",
+        "17736311579330.title_case_guidance",
+        "17736311579330.title_case_mode",
+        "17736311579330.title_decoration_guidance",
+        "17736311579330.title_decoration_mode",
+        "17736311579330.title_fg",
+        "17736311579330.title_guidance",
+        "17736311579330.title_scale_guidance",
+        "17736311579330.title_scale_mode",
+        "17736311579330.title_surface_guidance",
+        "17736311579330.title_surface_mode",
+        "17736311579330.title_system",
+        "17736311579330.toc_policy",
+        "17736311579330.total_combinations",
+        "17736311579330.typography_guidance",
+        "17736311579330.typography_mode"
+      ],
+      "roles": [
+        "system",
+        "user"
+      ],
+      "system_chars": 15894,
+      "title": "LLM 21 (1)"
+    }
+  },
+  "source_sha256": "c7d1d238c75318e937adad7ce28d6e3b2f5be80e92973e060f89b19735d8100e"
+}
