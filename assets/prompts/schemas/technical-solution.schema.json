@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ReportTechnicalSolution",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "technical_solution": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "required": ["technical_solution"]
+}

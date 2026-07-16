@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ReportConclusion",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "conclusion_and_outlook": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "required": ["conclusion_and_outlook"]
+}

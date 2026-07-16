@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ReportBackgroundGoals",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "background_and_significance": {
+      "type": "string",
+      "minLength": 1
+    },
+    "goals_and_metrics": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "required": ["background_and_significance", "goals_and_metrics"]
+}
