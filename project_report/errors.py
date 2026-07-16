@@ -7,3 +7,7 @@ class InputValidationError(ValueError):
 
 class PdfExtractionError(ValueError):
     """Raised when a paper PDF cannot provide trustworthy source text."""
+
+
+class TeamPositionError(ValueError):
+    """Raised when requested team position cannot fit the frozen team size."""
