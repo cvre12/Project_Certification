@@ -9,6 +9,7 @@ from pydantic import (
     ConfigDict,
     field_serializer,
     field_validator,
+    model_validator,
 )
 
 from project_report.models.input import ReportRequest, WordBudget
@@ -19,6 +20,11 @@ SEED_CHANNELS = (
     "writing_strategy",
     "style_selection",
     "geometry_placement",
+)
+INITIAL_HISTORY = (
+    "created",
+    "input_validated",
+    "word_budget_frozen",
 )
 
 
@@ -59,6 +65,7 @@ class RunManifest(BaseModel):
 
     task_id: str
     state: Literal["word_budget_frozen"] = "word_budget_frozen"
+    history: tuple[str, ...] = INITIAL_HISTORY
     request: ReportRequest
     word_budget: WordBudget
     master_seed: int
@@ -86,6 +93,25 @@ class RunManifest(BaseModel):
     def serialize_mapping(self, value: Mapping[str, Any]) -> dict[str, Any]:
         return dict(value)
 
+    @model_validator(mode="after")
+    def validate_frozen_state(self) -> "RunManifest":
+        if self.history != INITIAL_HISTORY or self.history[-1] != self.state:
+            raise ValueError("history must match the exact initial state progression")
+        if self.word_budget.total != self.request.total_words:
+            raise ValueError("word budget must match the requested total")
+        expected_seeds = {
+            channel: derive_seed(self.master_seed, channel) for channel in SEED_CHANNELS
+        }
+        if dict(self.channel_seeds) != expected_seeds:
+            raise ValueError("channel seeds must exactly match the approved channels")
+        expected_hashes = {
+            "input": canonical_hash(self.request),
+            "word_budget": canonical_hash(self.word_budget),
+        }
+        if dict(self.frozen_hashes) != expected_hashes:
+            raise ValueError("frozen hashes must exactly match the frozen objects")
+        return self
+
     @classmethod
     def create(
         cls,
@@ -94,8 +120,6 @@ class RunManifest(BaseModel):
         master_seed: int,
         task_id: str | None = None,
     ) -> "RunManifest":
-        if word_budget.total != request.total_words:
-            raise ValueError("word budget must match the requested total")
         return cls(
             task_id=task_id or uuid4().hex,
             request=request,

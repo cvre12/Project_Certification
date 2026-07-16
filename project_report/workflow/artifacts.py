@@ -28,7 +28,13 @@ class ArtifactStore:
 
     @property
     def run_root(self) -> Path:
-        return self.config.runs_root / self.manifest.task_id
+        configured_root = self.config.runs_root.resolve()
+        resolved_run = (self.config.runs_root / self.manifest.task_id).resolve()
+        try:
+            resolved_run.relative_to(configured_root)
+        except ValueError as error:
+            raise ValueError("run path must stay within the configured runs root") from error
+        return resolved_run
 
     @property
     def manifest_path(self) -> Path:
@@ -42,6 +48,7 @@ class ArtifactStore:
         target = (root / relative).resolve()
         try:
             target.relative_to(root)
+            target.relative_to(self.config.runs_root.resolve())
         except ValueError as error:
             raise ValueError("artifact path must stay within the run root") from error
         if target == root:
@@ -55,11 +62,6 @@ class ArtifactStore:
     ) -> Path:
         target = self.artifact_path(relative_path)
         content = canonical_json_bytes(value)
-        if target.exists():
-            if not target.is_file() or target.read_bytes() != content:
-                raise FileExistsError(f"refusing to overwrite frozen artifact: {target}")
-            return target
-
         target.parent.mkdir(parents=True, exist_ok=True)
         temporary = target.with_name(f".{target.name}.{uuid4().hex}.tmp")
         try:
@@ -67,7 +69,14 @@ class ArtifactStore:
                 handle.write(content)
                 handle.flush()
                 os.fsync(handle.fileno())
-            os.replace(temporary, target)
+            try:
+                os.link(temporary, target)
+            except FileExistsError as error:
+                if target.is_file() and target.read_bytes() == content:
+                    return target
+                raise FileExistsError(
+                    f"refusing to overwrite frozen artifact: {target}"
+                ) from error
         finally:
             temporary.unlink(missing_ok=True)
         return target

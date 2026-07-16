@@ -96,7 +96,12 @@ def test_rejects_pdf_path_that_is_not_a_file(tmp_path: Path) -> None:
         ("name", "艾瑞斯"),
         ("organization", "北桥系统"),
         ("position", "研究主管"),
+        ("name", "アイリス"),
+        ("organization", "노스브리지 시스템즈"),
+        ("position", "Руководитель исследований"),
+        ("name", "إيريس"),
         ("name", "\U00030000"),
+        ("position", "Research\nLead"),
         ("name", "   "),
     ],
 )
@@ -118,6 +123,30 @@ def test_rejects_non_english_or_blank_identity_fields(
 
     with pytest.raises(InputValidationError, match="English|required"):
         validate_request(**arguments)
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Irís O'Neil-Santos",
+        "Iri\u0301s O'Neil-Santos",
+    ],
+)
+def test_accepts_accented_and_decomposed_latin_identity_text(
+    tmp_path: Path,
+    name: str,
+) -> None:
+    request = validate_request(
+        name=name,
+        organization="Northbridge Systems, S.A. & Co.",
+        position="Research Lead 2",
+        work_content="System validation.",
+        team_position=1,
+        total_words=8000,
+        pdf_paths=[_write_pdf(tmp_path / "paper.pdf")],
+    )
+
+    assert request.name == name
 
 
 def test_preserves_organization_and_pdf_source_verbatim(tmp_path: Path) -> None:

@@ -1,19 +1,8 @@
 from pathlib import Path
-import re
+import unicodedata
 
 from project_report.errors import InputValidationError
 from project_report.models.input import ReportRequest
-
-
-_CJK_PATTERN = re.compile(
-    "["
-    "\u3400-\u4dbf"
-    "\u4e00-\u9fff"
-    "\uf900-\ufaff"
-    "\U00020000-\U0002fa1f"
-    "\U00030000-\U000323af"
-    "]"
-)
 
 
 def _validate_required_text(field_name: str, value: str) -> None:
@@ -23,8 +12,20 @@ def _validate_required_text(field_name: str, value: str) -> None:
 
 def _validate_english_identity(field_name: str, value: str) -> None:
     _validate_required_text(field_name, value)
-    if _CJK_PATTERN.search(value):
-        raise InputValidationError(f"{field_name} must be English")
+    preceding_latin_base = False
+    for character in value:
+        category = unicodedata.category(character)
+        if category.startswith("L"):
+            if "LATIN" not in unicodedata.name(character, ""):
+                raise InputValidationError(f"{field_name} must be English")
+            preceding_latin_base = True
+        elif category.startswith("M"):
+            if not preceding_latin_base:
+                raise InputValidationError(f"{field_name} must be English")
+        else:
+            preceding_latin_base = False
+            if category.startswith("C"):
+                raise InputValidationError(f"{field_name} must be English")
 
 
 def _validate_positive_integer(field_name: str, value: int) -> None:

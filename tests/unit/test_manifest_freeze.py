@@ -1,5 +1,8 @@
 import json
+import os
 from pathlib import Path
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 
 import pytest
 from pydantic import ValidationError
@@ -8,6 +11,7 @@ from project_report.config import RuntimeConfig
 from project_report.input.validate import validate_request
 from project_report.models.state import RunManifest, canonical_hash, derive_seed
 from project_report.word_budget.allocate import allocate_word_budget
+from project_report.workflow import artifacts as artifact_module
 from project_report.workflow.artifacts import ArtifactStore
 
 
@@ -82,6 +86,16 @@ def test_manifest_freezes_inputs_budgets_hashes_and_channel_seeds(
 
     assert manifest.task_id == "task-3-test"
     assert manifest.state == "word_budget_frozen"
+    assert manifest.history == (
+        "created",
+        "input_validated",
+        "word_budget_frozen",
+    )
+    assert manifest.model_dump(mode="json")["history"] == [
+        "created",
+        "input_validated",
+        "word_budget_frozen",
+    ]
     assert manifest.request == request
     assert manifest.word_budget == budget
     assert manifest.frozen_hashes == {
@@ -97,6 +111,8 @@ def test_manifest_freezes_inputs_budgets_hashes_and_channel_seeds(
 
     with pytest.raises(ValidationError, match="frozen"):
         manifest.master_seed = 9  # type: ignore[misc]
+    with pytest.raises(TypeError):
+        manifest.history[0] = "changed"  # type: ignore[index,misc]
 
 
 def test_manifest_rejects_budget_for_a_different_requested_total(
@@ -108,6 +124,67 @@ def test_manifest_rejects_budget_for_a_different_requested_total(
             allocate_word_budget(100),
             master_seed=20260716,
         )
+
+
+def _manifest_payload(tmp_path: Path) -> dict:
+    request = _request(tmp_path)
+    return RunManifest.create(
+        request,
+        allocate_word_budget(request.total_words),
+        master_seed=20260716,
+        task_id="task-3-model-validate",
+    ).model_dump(mode="json")
+
+
+def test_direct_manifest_validation_rejects_wrong_seed(tmp_path: Path) -> None:
+    payload = _manifest_payload(tmp_path)
+    payload["channel_seeds"]["team_size"] += 1
+
+    with pytest.raises(ValidationError, match="channel seeds"):
+        RunManifest.model_validate(payload)
+
+
+def test_direct_manifest_validation_rejects_missing_channel(tmp_path: Path) -> None:
+    payload = _manifest_payload(tmp_path)
+    del payload["channel_seeds"]["style_selection"]
+
+    with pytest.raises(ValidationError, match="channel seeds"):
+        RunManifest.model_validate(payload)
+
+
+@pytest.mark.parametrize("change", ["changed", "extra"])
+def test_direct_manifest_validation_rejects_tampered_hash_mapping(
+    tmp_path: Path,
+    change: str,
+) -> None:
+    payload = _manifest_payload(tmp_path)
+    if change == "changed":
+        payload["frozen_hashes"]["input"] = "0" * 64
+    else:
+        payload["frozen_hashes"]["unexpected"] = "0" * 64
+
+    with pytest.raises(ValidationError, match="frozen hashes"):
+        RunManifest.model_validate(payload)
+
+
+def test_direct_manifest_validation_rejects_mismatched_budget(
+    tmp_path: Path,
+) -> None:
+    payload = _manifest_payload(tmp_path)
+    payload["request"]["total_words"] += 1
+
+    with pytest.raises(ValidationError, match="requested total"):
+        RunManifest.model_validate(payload)
+
+
+def test_direct_manifest_validation_rejects_inconsistent_history(
+    tmp_path: Path,
+) -> None:
+    payload = _manifest_payload(tmp_path)
+    payload["history"] = ["created", "word_budget_frozen"]
+
+    with pytest.raises(ValidationError, match="history"):
+        RunManifest.model_validate(payload)
 
 
 def test_artifact_store_writes_only_below_runs_root(tmp_path: Path) -> None:
@@ -184,3 +261,76 @@ def test_artifact_store_rejects_changed_bytes_but_allows_idempotent_write(
     assert store.write_json("business/context.json", {"value": 1}) == first_path
     with pytest.raises(FileExistsError, match="frozen artifact"):
         store.write_json("business/context.json", {"value": 2})
+
+
+def test_concurrent_differing_writes_cannot_replace_the_winner(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    request = _request(tmp_path)
+    store = ArtifactStore.create(
+        _config(tmp_path),
+        RunManifest.create(
+            request,
+            allocate_word_budget(request.total_words),
+            master_seed=20260716,
+            task_id="task-3-concurrent",
+        ),
+    )
+    barrier = Barrier(2)
+    real_link = os.link
+    real_replace = os.replace
+
+    def synchronized_link(source: Path, target: Path) -> None:
+        barrier.wait(timeout=5)
+        real_link(source, target)
+
+    def synchronized_replace(source: Path, target: Path) -> None:
+        barrier.wait(timeout=5)
+        real_replace(source, target)
+
+    monkeypatch.setattr(artifact_module.os, "link", synchronized_link)
+    monkeypatch.setattr(artifact_module.os, "replace", synchronized_replace)
+
+    def write(value: int) -> tuple[str, int]:
+        try:
+            store.write_json("business/race.json", {"value": value})
+        except FileExistsError:
+            return ("rejected", value)
+        except OSError:
+            return ("os_error", value)
+        return ("published", value)
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        results = list(executor.map(write, [1, 2]))
+
+    assert sorted(status for status, _ in results) == ["published", "rejected"]
+    published_value = next(value for status, value in results if status == "published")
+    target = store.run_root / "business" / "race.json"
+    assert json.loads(target.read_text(encoding="utf-8")) == {
+        "value": published_value
+    }
+
+
+def test_artifact_store_rejects_run_root_symlink_escape(tmp_path: Path) -> None:
+    config = _config(tmp_path)
+    config.runs_root.mkdir(parents=True)
+    outside = tmp_path / "outside-runs-root"
+    outside.mkdir()
+    escaped_run = config.runs_root / "task-3-escaped"
+    try:
+        escaped_run.symlink_to(outside, target_is_directory=True)
+    except OSError as error:
+        pytest.skip(f"OS denied directory symlink creation: {error}")
+
+    request = _request(tmp_path)
+    manifest = RunManifest.create(
+        request,
+        allocate_word_budget(request.total_words),
+        master_seed=20260716,
+        task_id="task-3-escaped",
+    )
+
+    with pytest.raises(ValueError, match="runs root"):
+        ArtifactStore.create(config, manifest)
+    assert list(outside.iterdir()) == []
