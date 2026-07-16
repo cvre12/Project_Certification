@@ -1715,6 +1715,111 @@ def test_humanizer_fails_closed_on_non_plural_stray_apostrophe_before_model(
     assert client.prompts == []
 
 
+@pytest.mark.parametrize(
+    "paragraph",
+    (
+        'The outputs are "controllers\'"',
+        'The outputs are "controllers’"',
+        "The outputs are “controllers'”",
+        "The outputs are “controllers’”",
+        "The outputs are (controllers').",
+        "The outputs are (controllers’).",
+        "The outputs are [controllers'].",
+        "The outputs are [controllers’].",
+        "The outputs are {controllers'}.",
+        "The outputs are {controllers’}.",
+    ),
+)
+def test_humanizer_allows_plural_possessive_before_bounded_outer_closers(
+    paragraph: str,
+    conclusion_schema: dict[str, object],
+    report_validation_context: ReportValidationContext,
+    entity_recognizer: EntityRecognizer,
+) -> None:
+    section = ConclusionSection(
+        section_title="Conclusion",
+        paragraphs=(paragraph,),
+        numbered_items=(),
+        used_fact_ids=(),
+    )
+    client = RecordingModelClient(response=_response(paragraph))
+
+    assert _humanize(
+        section,
+        conclusion_schema,
+        report_validation_context,
+        entity_recognizer,
+        client,
+        word_target=len(paragraph.replace('"', "").replace("'", "").split()),
+    ) == section
+    assert len(client.prompts) == 1
+
+
+@pytest.mark.parametrize(
+    "paragraph",
+    (
+        'The outputs are "\'validated controllers\'"',
+        "The outputs are “‘validated controllers’”",
+    ),
+)
+def test_humanizer_keeps_compatible_quoted_plural_closing_ahead_of_outer_closer(
+    paragraph: str,
+    conclusion_schema: dict[str, object],
+    report_validation_context: ReportValidationContext,
+    entity_recognizer: EntityRecognizer,
+) -> None:
+    section = ConclusionSection(
+        section_title="Conclusion",
+        paragraphs=(paragraph,),
+        numbered_items=(),
+        used_fact_ids=(),
+    )
+
+    assert _humanize(
+        section,
+        conclusion_schema,
+        report_validation_context,
+        entity_recognizer,
+        RecordingModelClient(response=_response(paragraph)),
+        word_target=5,
+    ) == section
+
+
+@pytest.mark.parametrize(
+    "paragraph",
+    (
+        'The output is "controller\'"',
+        'The output is "controller’"',
+        "The output is (controller').",
+        "The output is (controller’).",
+    ),
+)
+def test_humanizer_fails_closed_on_non_plural_apostrophe_before_outer_closer(
+    paragraph: str,
+    conclusion_schema: dict[str, object],
+    report_validation_context: ReportValidationContext,
+    entity_recognizer: EntityRecognizer,
+) -> None:
+    section = ConclusionSection(
+        section_title="Conclusion",
+        paragraphs=(paragraph,),
+        numbered_items=(),
+        used_fact_ids=(),
+    )
+    client = RecordingModelClient(response=_response(paragraph))
+
+    with pytest.raises(SectionHumanizationError, match="PUNCTUATION_CHANGED"):
+        _humanize(
+            section,
+            conclusion_schema,
+            report_validation_context,
+            entity_recognizer,
+            client,
+            word_target=4,
+        )
+    assert client.prompts == []
+
+
 def test_humanizer_rejects_unbalanced_original_quote_before_model(
     conclusion_schema: dict[str, object],
     report_validation_context: ReportValidationContext,

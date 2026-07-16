@@ -74,6 +74,7 @@ _QUOTE_OPEN_TO_CLOSE = {
     "《": "》",
 }
 _SYMMETRIC_QUOTES = frozenset({"\"", "'", "`", "＂", "＇"})
+_SINGLE_QUOTE_OPENINGS = frozenset({"'", "‘", "‹", "‚", "`", "＇"})
 _SUPPORTED_QUOTES = frozenset(
     {
         *_QUOTE_OPEN_TO_CLOSE,
@@ -643,7 +644,11 @@ def _surface_tokens(text: str) -> tuple[_SurfaceToken, ...]:
                 quote_stack,
                 character,
             )
-            and _is_plural_possessive_marker(text, index)
+            and _is_plural_possessive_marker(
+                text,
+                index,
+                quote_stack,
+            )
         ):
             tokens.append(
                 _SurfaceToken(
@@ -729,6 +734,7 @@ def _consume_surface_word(text: str, index: int) -> int:
 def _is_plural_possessive_marker(
     text: str,
     index: int,
+    quote_stack: list[str],
 ) -> bool:
     if index == 0 or not _is_surface_word_character(text[index - 1]):
         return False
@@ -742,14 +748,24 @@ def _is_plural_possessive_marker(
         next_index += 1
     if next_index == len(text):
         return True
-    return _is_surface_word_character(text[next_index]) or text[next_index] in {
+    next_surface = text[next_index]
+    if _is_surface_word_character(next_surface) or next_surface in {
         ".",
         "?",
         "!",
         ",",
         ";",
         ":",
-    }
+        ")",
+        "]",
+        "}",
+    }:
+        return True
+    return (
+        bool(quote_stack)
+        and quote_stack[-1] not in _SINGLE_QUOTE_OPENINGS
+        and _quote_can_close(quote_stack[-1], next_surface)
+    )
 
 
 def _has_compatible_single_quote_opening(
