@@ -61,7 +61,10 @@ def test_prompt_composer_rejects_missing_required_variables() -> None:
         compose_prompt("report.background_goals.v1", variables)
 
 
-@pytest.mark.parametrize("forbidden_name", ["style_json", "visual_style", "html", "css"])
+@pytest.mark.parametrize(
+    "forbidden_name",
+    ["style_json", "visual_style", "body_column_mode", "html", "css"],
+)
 def test_prompt_composer_rejects_visual_presentation_variables(
     forbidden_name: str,
 ) -> None:
@@ -174,29 +177,37 @@ def test_prompt_composer_rejects_structured_presentation_control_mapping() -> No
         compose_prompt("report.technical_solution.v1", variables)
 
     assert str(exc_info.value) == (
-        "visual presentation controls are not allowed in content prompts: "
+        "unsupported writing_strategy fields: "
         "['columns', 'font', 'margin', 'page_layout', 'palette', 'spacing']"
     )
 
 
-def test_prompt_composer_normalizes_nested_presentation_control_keys() -> None:
+def test_prompt_composer_rejects_nested_writing_strategy_mapping_keys() -> None:
     variables = sample_variables()
-    variables["technical_facts"] = [
-        {
-            "statement": "Supported technical fact.",
+    variables["writing_strategy"] = {
+        "strategy_id": "technical.problem_solution.v1",
+        "source_node": "17683823302440",
+        "source_index": 1,
+        "prompt_instruction": {
             "controls": {
                 "pageLayout": "two columns",
                 "color-scheme": "blue",
-            },
-        }
-    ]
+            }
+        },
+        "table_mode": "required",
+        "table_count": 1,
+        "numbering_mode": "forbidden",
+        "structure_family": "problem_solution",
+    }
 
     with pytest.raises(PromptVariableError) as exc_info:
         compose_prompt("report.outcomes_impact.v1", variables)
 
     assert str(exc_info.value) == (
-        "visual presentation controls are not allowed in content prompts: "
-        "['color_scheme', 'page_layout']"
+        "unsupported writing_strategy fields: "
+        "['prompt_instruction.controls', "
+        "'prompt_instruction.controls.color_scheme', "
+        "'prompt_instruction.controls.page_layout']"
     )
 
 
@@ -208,7 +219,7 @@ def test_prompt_composer_normalizes_nested_presentation_control_keys() -> None:
         ("page", "page"),
         ("PageLayout", "page_layout"),
         ("layout", "layout"),
-        ("column", "columns"),
+        ("column", "column"),
         ("titleStyle", "title_style"),
         ("cover-style", "cover_style"),
         ("section style", "section_style"),
@@ -221,7 +232,7 @@ def test_prompt_composer_normalizes_nested_presentation_control_keys() -> None:
         ("CSS", "css"),
     ],
 )
-def test_prompt_composer_rejects_normalized_presentation_key_families(
+def test_prompt_composer_rejects_extra_writing_strategy_fields(
     control_key: str,
     canonical_name: str,
 ) -> None:
@@ -232,28 +243,94 @@ def test_prompt_composer_rejects_normalized_presentation_key_families(
         compose_prompt("report.background_goals.v1", variables)
 
 
-def test_presentation_key_validation_preserves_ordinary_factual_mappings() -> None:
+def test_prompt_composer_rejects_all_extra_writing_strategy_style_fields() -> None:
+    variables = sample_variables()
+    variables["writing_strategy"] = {
+        "strategy_id": "technical.problem_solution.v1",
+        "source_node": "17683823302440",
+        "source_index": 1,
+        "prompt_instruction": "Use a problem-to-solution narrative.",
+        "table_mode": "required",
+        "table_count": 1,
+        "numbering_mode": "forbidden",
+        "structure_family": "problem_solution",
+        "accent": "blue",
+        "background": "white",
+        "border": "thin",
+        "padding": "compact",
+        "alignment": "left",
+        "typstLayout": "two columns",
+    }
+
+    with pytest.raises(PromptVariableError) as exc_info:
+        compose_prompt("report.technical_solution.v1", variables)
+
+    assert str(exc_info.value) == (
+        "unsupported writing_strategy fields: "
+        "['accent', 'alignment', 'background', 'border', 'padding', 'typst_layout']"
+    )
+
+
+def test_prompt_composer_rejects_non_string_non_mapping_writing_strategy() -> None:
+    variables = sample_variables()
+    variables["writing_strategy"] = ["problem", "solution"]
+
+    with pytest.raises(
+        PromptVariableError, match="writing_strategy must be a string or mapping"
+    ):
+        compose_prompt("report.technical_solution.v1", variables)
+
+
+def test_content_mappings_preserve_collision_prone_technical_keys() -> None:
     variables = sample_variables()
     variables["technical_facts"] = [
         {
-            "technical_domain": "Grid optimization",
-            "industry_context": "Industrial energy management",
-            "source_pages": [2, 4],
-            "project_title": "Supported source metadata excluded from final prose",
-            "validation_method": "Scenario analysis",
+            "database_column": "voltage_reading",
+            "memory_page_size": "4096 bytes",
+            "graph_layout_algorithm": "force-directed traversal",
+            "color_sensor_calibration": "spectral response adjustment",
+            "sequence_alignment": "dynamic programming comparison",
         }
     ]
+    variables["business_context"] = {
+        "company_name": "Northstar Grid Systems",
+        "border_gateway": "edge protocol gateway",
+        "background_processing": "asynchronous computation",
+        "margin_calculation": "operating reserve calculation",
+    }
+    variables["team"] = [
+        {
+            "name": "Avery Calder",
+            "spacing_measurement": "sensor-distance measurement",
+        }
+    ]
+    variables["operational_context"] = {
+        "database_column": "supported extra context"
+    }
 
     prompt = compose_prompt("report.technical_solution.v1", variables)
 
-    assert "Grid optimization" in prompt.system
-    assert "Scenario analysis" in prompt.system
+    for supported_value in (
+        "voltage_reading",
+        "4096 bytes",
+        "force-directed traversal",
+        "spectral response adjustment",
+        "dynamic programming comparison",
+        "edge protocol gateway",
+        "asynchronous computation",
+        "operating reserve calculation",
+        "sensor-distance measurement",
+        "supported extra context",
+    ):
+        assert supported_value in f"{prompt.system}\n{prompt.user}"
 
 
 def test_presentation_key_validation_preserves_content_strategy_fields() -> None:
     variables = sample_variables()
     variables["writing_strategy"] = {
         "strategy_id": "technical.problem_solution.v1",
+        "source_node": "17683823302440",
+        "source_index": 1,
         "prompt_instruction": "Use a problem-to-solution narrative.",
         "table_mode": "required",
         "table_count": 1,
@@ -265,6 +342,45 @@ def test_presentation_key_validation_preserves_content_strategy_fields() -> None
 
     assert "technical.problem_solution.v1" in prompt.system
     assert "problem-to-solution narrative" in prompt.system
+
+
+def test_ordinary_typst_html_and_css_technical_mentions_are_accepted() -> None:
+    variables = sample_variables()
+    variables["technical_facts"] = [
+        {
+            "statement": (
+                "Use HTML parsing, CSS tokenization, and Typst syntax analysis to "
+                "validate technical input languages."
+            )
+        }
+    ]
+
+    prompt = compose_prompt("report.technical_solution.v1", variables)
+
+    assert "Use HTML parsing, CSS tokenization, and Typst syntax analysis" in prompt.system
+
+
+@pytest.mark.parametrize(
+    ("leaking_value", "canonical_name"),
+    [
+        ("<section>Rendered report body</section>", "html"),
+        ("color: red; margin: 1in", "css"),
+        ("Render the final report with Typst.", "typst"),
+        ("Apply an Arial font, wide margins, and two columns.", "visual_style"),
+    ],
+)
+def test_actual_rendering_payloads_and_instructions_are_rejected(
+    leaking_value: str,
+    canonical_name: str,
+) -> None:
+    variables = sample_variables()
+    variables["business_context"] = {
+        "company_name": "Northstar Grid Systems",
+        "description": leaking_value,
+    }
+
+    with pytest.raises(PromptVariableError, match=canonical_name):
+        compose_prompt("report.background_goals.v1", variables)
 
 
 def test_presentation_validation_preserves_normal_professional_content() -> None:
