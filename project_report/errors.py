@@ -11,3 +11,7 @@ class PdfExtractionError(ValueError):
 
 class TeamPositionError(ValueError):
     """Raised when requested team position cannot fit the frozen team size."""
+
+
+class UnknownSkeletonError(LookupError):
+    """Raised when no Typst skeleton is registered for a selected style."""

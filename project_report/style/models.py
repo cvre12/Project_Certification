@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any, TypeVar
 
-from pydantic import BaseModel, ConfigDict, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 _Key = TypeVar("_Key")
@@ -126,3 +126,103 @@ class StyleRegistry(BaseModel):
         cls, value: dict[str, object]
     ) -> dict[str, object]:
         return _deep_freeze(value)
+
+
+class StyleSelection(BaseModel):
+    """Immutable result of the legacy-compatible random selection pass."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    skeleton: str
+    style_override: str = ""
+    title_style_override: str = ""
+    title_system: str
+    section_opening: str
+    section_shell: str
+    cover_layout: str
+    summary_treatment: str
+    divider_system: str
+    list_treatment: str
+    table_style: str
+    spacing_rhythm: str
+    typography_mode: str
+    palette_name: str
+    body_column_mode: str
+    title_decoration_mode: str
+    subtitle_mode: str
+    title_scale_mode: str
+    title_alignment_mode: str
+    title_surface_mode: str
+    cover_frame_mode: str
+    title_accent_mode: str
+    title_case_mode: str
+    page_side_margin: str
+    title_container_mode: str
+    restrained_geometry_motif: str
+    restrained_geometry_placement: str
+    source_seed: int = Field(exclude=True, repr=False)
+
+
+class StyleSpec(BaseModel):
+    """Fully assembled immutable style, including internal font selection."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    skeleton: str
+    skeleton_guidance: str
+    title_system: str
+    title_guidance: str
+    title_decoration_mode: str
+    title_decoration_guidance: str
+    restrained_geometry_motif: str
+    restrained_geometry_guidance: str
+    restrained_geometry_placement: str
+    restrained_geometry_placement_guidance: str
+    subtitle_mode: str
+    subtitle_guidance: str
+    title_scale_mode: str
+    title_scale_guidance: str
+    title_alignment_mode: str
+    title_alignment_guidance: str
+    title_surface_mode: str
+    title_surface_guidance: str
+    title_container_mode: str
+    title_container_guidance: str
+    title_accent_mode: str
+    title_accent_guidance: str
+    title_case_mode: str
+    title_case_guidance: str
+    section_opening: str
+    section_guidance: str
+    section_shell: str
+    section_shell_guidance: str
+    cover_layout: str
+    cover_guidance: str
+    cover_frame_mode: str
+    cover_frame_guidance: str
+    summary_treatment: str
+    summary_guidance: str
+    divider_system: str
+    divider_guidance: str
+    list_treatment: str
+    list_guidance: str
+    table_style: str
+    table_guidance: str
+    spacing_rhythm: str
+    rhythm_guidance: str
+    page_side_margin: str
+    page_geometry_guidance: str
+    typography_mode: str
+    typography_guidance: str
+    palette_name: str
+    body_column_mode: str
+    primary: str
+    secondary: str
+    accent: str
+    neutral_bg: str
+    title_fg: str
+    toc_policy: str
+    style_id: str
+    total_combinations: str
+    font_family: str
+    available_font_families: tuple[str, ...]
