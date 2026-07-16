@@ -121,10 +121,14 @@ def repair_section(
     included in the composed prompt.
     """
 
-    if isinstance(word_target, bool) or not isinstance(word_target, int) or word_target < 0:
-        raise ValueError("word_target must be a non-negative integer")
     before_hashes = _snapshot_frozen_hashes(unrelated_frozen_hashes)
     try:
+        if (
+            isinstance(word_target, bool)
+            or not isinstance(word_target, int)
+            or word_target < 0
+        ):
+            raise ValueError("word_target must be a non-negative integer")
         requested_codes = frozenset(
             _error_code(error) for error in validation_errors
         )

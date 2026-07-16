@@ -437,6 +437,39 @@ def test_frozen_hash_snapshot_precedes_validation_error_iteration() -> None:
     assert client.prompts == []
 
 
+class MutatingWordTarget(int):
+    def __new__(cls, value: int, mutate):
+        instance = super().__new__(cls, value)
+        instance._mutate = mutate
+        return instance
+
+    def __lt__(self, other: object) -> bool:
+        self._mutate()
+        return super().__lt__(other)
+
+
+def test_frozen_hash_snapshot_precedes_word_target_comparison() -> None:
+    hashes = {"request": "a" * 64, "team": "b" * 64}
+    client = RepairClient(_valid_response())
+
+    with pytest.raises(FrozenArtifactChangedError, match="team"):
+        repair_section(
+            failing_section=_section(),
+            schema=TechnicalSolutionSection.model_json_schema(),
+            allowed_fact_ids=("fact-001",),
+            frozen_strategy=_strategy(),
+            word_target=MutatingWordTarget(
+                7,
+                lambda: hashes.__setitem__("team", "c" * 64),
+            ),
+            validation_errors=("DATE_FORBIDDEN",),
+            model_client=client,
+            unrelated_frozen_hashes=hashes,
+        )
+
+    assert client.prompts == []
+
+
 def test_repair_prompt_specs_are_versioned_in_an_immutable_registry() -> None:
     assert set(REPAIR_PROMPT_REGISTRY) == {
         "BackgroundGoalsSection",

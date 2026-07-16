@@ -3,8 +3,10 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections.abc import Iterable, Mapping
+from functools import lru_cache
 from typing import Final
 
+from langid.langid import LanguageIdentifier, model as LANGID_MODEL
 from pydantic import BaseModel, ConfigDict, Field, computed_field
 
 from project_report.models.input import ReportRequest, WordBudget
@@ -81,66 +83,6 @@ _CJK_PATTERN: Final[re.Pattern[str]] = re.compile(
     r"\U00020000-\U0002ffff\U00030000-\U000323af]"
 )
 _LATIN_WORD_PATTERN: Final[re.Pattern[str]] = re.compile(r"[^\W\d_]+", re.UNICODE)
-_FOREIGN_LANGUAGE_MARKERS: Final[tuple[frozenset[str], ...]] = (
-    frozenset(
-        {
-            "au",
-            "aux",
-            "ce",
-            "ces",
-            "cette",
-            "dans",
-            "des",
-            "du",
-            "est",
-            "et",
-            "la",
-            "le",
-            "les",
-            "pour",
-            "que",
-            "qui",
-            "une",
-        }
-    ),
-    frozenset(
-        {
-            "con",
-            "del",
-            "el",
-            "en",
-            "es",
-            "esta",
-            "este",
-            "la",
-            "las",
-            "los",
-            "para",
-            "por",
-            "que",
-            "una",
-        }
-    ),
-    frozenset(
-        {
-            "das",
-            "dem",
-            "den",
-            "der",
-            "des",
-            "die",
-            "ein",
-            "eine",
-            "fur",
-            "ist",
-            "mit",
-            "und",
-            "von",
-            "zum",
-            "zur",
-        }
-    ),
-)
 _ENGLISH_LANGUAGE_MARKERS: Final[frozenset[str]] = frozenset(
     {
         "a",
@@ -151,16 +93,27 @@ _ENGLISH_LANGUAGE_MARKERS: Final[frozenset[str]] = frozenset(
         "at",
         "bounded",
         "by",
+        "casting",
         "for",
         "from",
         "is",
+        "learning",
+        "machine",
         "of",
+        "remain",
         "review",
+        "signals",
+        "stable",
+        "supports",
+        "surfaces",
         "system",
         "team",
         "the",
         "this",
         "to",
+        "tooling",
+        "uses",
+        "validate",
         "validates",
         "with",
     }
@@ -186,16 +139,26 @@ _WEEKDAY_PATTERN: Final[re.Pattern[str]] = re.compile(
     re.IGNORECASE,
 )
 _CLOCK_TIME_PATTERN: Final[re.Pattern[str]] = re.compile(
-    r"\b(?:(?:[01]?\d|2[0-3]):[0-5]\d(?:\s*[ap]\.?m\.?)?|"
+    r"\b(?:noon|midnight|"
+    r"(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)"
+    r"\s+o'clock|(?:[01]?\d|2[0-3]):[0-5]\d(?:\s*[ap]\.?m\.?)?|"
     r"(?:1[0-2]|[1-9])\s*[ap]\.?m\.?)\b",
     re.IGNORECASE,
 )
 _FISCAL_PERIOD_PATTERN: Final[re.Pattern[str]] = re.compile(
-    r"\bFY\s*\d{2,4}\b",
+    r"\b(?:FY\s*\d{2,4}|fiscal\s+year\s+(?:\d{2,4}|"
+    r"(?:twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)"
+    r"(?:[ -](?:one|two|three|four|five|six|seven|eight|nine))?))\b",
     re.IGNORECASE,
 )
 _DECADE_PATTERN: Final[re.Pattern[str]] = re.compile(
     r"\b(?:18|19|20|21)\d0s\b",
+    re.IGNORECASE,
+)
+_CENTURY_PATTERN: Final[re.Pattern[str]] = re.compile(
+    r"\b(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|"
+    r"eleventh|twelfth|thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|"
+    r"eighteenth|nineteenth|twentieth|twenty-first)\s+century\b",
     re.IGNORECASE,
 )
 _QUARTER_PATTERN: Final[re.Pattern[str]] = re.compile(
@@ -205,10 +168,13 @@ _QUARTER_PATTERN: Final[re.Pattern[str]] = re.compile(
 _TIMELINE_PATTERN: Final[re.Pattern[str]] = re.compile(
     r"\b(?:(?:next|previous|last|current)\s+(?:day|week|month|quarter|year)s?|"
     r"(?:tomorrow|today|yesterday|currently|immediately|later|subsequently|afterwards?|"
-    r"beforehand|eventually|upcoming|ongoing|soon|now|future|past|long[ -]term)|"
+    r"beforehand|eventually|upcoming|ongoing|soon|now|future|recently|"
+    r"planned|short[ -]term|long[ -]term)|"
     r"at\s+present|"
+    r"in\s+the\s+past|"
     r"(?:coming|following)\s+(?:days?|weeks?|months?|quarters?|years?)|"
-    r"every\s+(?:day|week|month|quarter|year)|"
+    r"(?:every|each|per|twice\s+per)\s+(?:day|week|month|quarter|year)|"
+    r"will\s+[a-z]+|"
     r"(?:first|second|third|fourth|next|prior|previous|later|initial|final)"
     r"(?:\s+[a-z]+){0,3}\s+phase|"
     r"phase\s+(?:[A-Z]|\d+|one|two|three|four|next|prior|initial|final)|"
@@ -221,12 +187,14 @@ _TIMELINE_PATTERN: Final[re.Pattern[str]] = re.compile(
     re.IGNORECASE,
 )
 _DURATION_PATTERN: Final[re.Pattern[str]] = re.compile(
-    r"\b(?:(?:half|quarter)\s+(?:a\s+)?|"
-    r"(?:a|an|\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|"
+    r"\b(?:(?:half|quarter)\s+(?:a\s+)?"
+    r"(?:seconds?|minutes?|hours?|days?|weeks?|months?|quarters?|years?)|"
+    r"(?:a|an)[ -](?:minutes?|hours?|days?|weeks?|months?|quarters?|years?)|"
+    r"(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|"
     r"thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|"
     r"thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|several|many|few|"
-    r"multiple|couple)(?:[ -](?:calendar[ -])?))"
-    r"(?:seconds?|minutes?|hours?|days?|weeks?|months?|quarters?|years?)\b",
+    r"multiple|couple)(?:[ -](?:calendar[ -])?)"
+    r"(?:seconds?|minutes?|hours?|days?|weeks?|months?|quarters?|years?))\b",
     re.IGNORECASE,
 )
 _TEMPORAL_SEASON_PATTERN: Final[re.Pattern[str]] = re.compile(
@@ -342,15 +310,20 @@ _ORDINAL_WORD_BODY: Final[str] = (
     r"seventieth|eightieth|ninetieth|hundredth|thousandth|millionth)"
 )
 _WORD_QUANTITY_BODY: Final[str] = (
-    rf"(?:a[ \t]+dozen|"
+    rf"(?:a[ \t]+dozen|half[ \t]+a|"
     rf"(?:{_CARDINAL_WORD_BODY}(?:[ -]+and)?[ -]+)*{_ORDINAL_WORD_BODY}|"
     rf"{_CARDINAL_WORD_BODY}(?:(?:[ -]+and)?[ -]+{_CARDINAL_WORD_BODY})*)"
 )
 _QUANTITY_PATTERN: Final[re.Pattern[str]] = re.compile(
     rf"(?<![\w])(?:"
+    r"(?P<multiplier_word>doubles?|triples?)(?!-[A-Za-z])|"
     rf"(?P<word_number>{_WORD_QUANTITY_BODY})"
-    r"(?P<word_unit>(?:[ \t]*(?:%|per[ \t]+cent|percent))?)|"
-    r"(?:(?P<currency>[$€£¥])[ \t]*)?"
+    rf"(?:(?P<word_separator>[ \t]*(?:to|[-–—])[ \t]*)"
+    rf"(?P<second_word_number>{_WORD_QUANTITY_BODY}))?"
+    rf"(?P<word_unit>(?:[ \t]*{_QUANTITY_UNIT_BODY})?)"
+    r"(?!-[A-Za-z])|"
+    r"(?:(?P<currency_code>USD|EUR|GBP|CNY|JPY|RMB|INR)[ \t]+|"
+    r"(?P<currency>[$€£¥₹])[ \t]*)?"
     rf"(?P<number>{_NUMERIC_QUANTITY_BODY})"
     rf"(?:(?P<separator>[ \t]*(?::|[-–—]|to)[ \t]*)"
     rf"(?P<second_number>{_NUMERIC_QUANTITY_BODY}))?"
@@ -366,9 +339,10 @@ _SOURCE_ARTIFACT_PATTERNS: Final[tuple[tuple[str, re.Pattern[str]], ...]] = (
     (
         "SOURCE_ATTRIBUTION_FORBIDDEN",
         re.compile(
-            r"\b(?:according\s+to\s+(?:a\s+|the\s+)?study|prior\s+research|"
-            r"(?:the|this)\s+(?:paper|article|publication|source document|study)|"
-            r"(?:the\s+)?(?:authors?|researchers?)\s+"
+            r"\b(?:according\s+to\s+(?:(?:a|the)\s+)?(?:study|research)|"
+            r"prior\s+research|"
+            r"(?:the|this|a|our)\s+(?:paper|article|publication|source document|study)|"
+            r"(?:the\s+)?(?:authors?|researchers?|scholars?)\s+"
             r"(?:reported|described|found|concluded|proposed|demonstrated))\b",
             re.I,
         ),
@@ -385,8 +359,9 @@ _SOURCE_ARTIFACT_PATTERNS: Final[tuple[tuple[str, re.Pattern[str]], ...]] = (
         "PUBLICATION_METADATA_FORBIDDEN",
         re.compile(
             r"\b(?:doi\s*:|journal of|proceedings of|isbn\s*:|conference|"
-            r"manuscript|preprint|thesis|published\s+in|"
-            r"volume\s+\d+\s*,?\s+issue\s+\d+)\b",
+            r"manuscript|preprint|thesis|dissertation|abstract|published\s+in|"
+            r"volume\s+\d+\s*,?\s+issue\s+\d+|"
+            r"vol\.?\s+\d+\s*,?\s+no\.?\s+\d+)\b",
             re.I,
         ),
     ),
@@ -398,7 +373,9 @@ _SOURCE_ARTIFACT_PATTERNS: Final[tuple[tuple[str, re.Pattern[str]], ...]] = (
         "FORMULA_FORBIDDEN",
         re.compile(
             r"(?:\$[^$]+\$|\\(?:frac|sum|int|begin\{equation\})|"
-            r"\b[A-Za-z]\s*=\s*[A-Za-z]+(?:\^?\d+|[⁰¹²³⁴⁵⁶⁷⁸⁹]+)|"
+            r"\b[A-Za-z]\s*=\s*(?:[A-Za-z]{2,}|"
+            r"[A-Za-z]+(?:[+\-*/^]\s*[A-Za-z0-9]+)+|"
+            r"[A-Za-z]+(?:\^?\d+|[⁰¹²³⁴⁵⁶⁷⁸⁹]+))|"
             r"\b(?:formula|equation(?:\s+\(?\d+\)?)?)\b)",
             re.I,
         ),
@@ -453,6 +430,7 @@ def validate_visible_text(text: str) -> ValidationReport:
             _CLOCK_TIME_PATTERN,
             _FISCAL_PERIOD_PATTERN,
             _DECADE_PATTERN,
+            _CENTURY_PATTERN,
             _QUARTER_PATTERN,
             _TIMELINE_PATTERN,
             _DURATION_PATTERN,
@@ -649,6 +627,13 @@ def validate_report_ir(
                     "Visible text reproduces content frozen as prohibited source material.",
                 )
             )
+    if _contains_prohibited_author_reference(visible_text, context):
+        issues.append(
+            _issue(
+                "PROHIBITED_SOURCE_CONTENT",
+                "Visible text exposes a prohibited author reference.",
+            )
+        )
 
     allowed_ids = set(context.allowed_fact_ids)
     if context.technical_facts is not None:
@@ -772,15 +757,35 @@ def _prohibited_source_fragments(context: ReportValidationContext) -> tuple[str,
                 fragments.append(value)
             elif isinstance(value, tuple):
                 fragments.extend(item for item in value if isinstance(item, str))
-                if field_name == "authors":
-                    fragments.extend(
-                        surname
-                        for item in value
-                        if isinstance(item, str)
-                        for surname in (_author_surname(item),)
-                        if surname
-                    )
     return tuple(fragment for fragment in fragments if fragment)
+
+
+def _contains_prohibited_author_reference(
+    text: str,
+    context: ReportValidationContext,
+) -> bool:
+    if context.technical_facts is None:
+        return False
+    authors = context.technical_facts.prohibited.authors
+    attribution_verbs = (
+        r"reports?|reported|describes?|described|finds?|found|"
+        r"concludes?|concluded|proposes?|proposed|demonstrates?|demonstrated|"
+        r"publishes?|published|argues?|argued|states?|stated|writes?|wrote"
+    )
+    for author in authors:
+        surname = _author_surname(author)
+        if not surname:
+            continue
+        escaped = re.escape(surname)
+        pattern = re.compile(
+            rf"\b(?:{escaped}(?:\s+et\s+al\.?)?\s+(?:{attribution_verbs})|"
+            rf"according\s+to\s+{escaped}\b|"
+            rf"(?:{attribution_verbs})\s+by\s+{escaped}\b)",
+            re.IGNORECASE,
+        )
+        if pattern.search(text):
+            return True
+    return False
 
 
 def _author_surname(author: str) -> str:
@@ -813,21 +818,31 @@ def _contains_non_latin_script(text: str) -> bool:
 
 
 def _contains_non_english_latin_text(text: str) -> bool:
-    normalized = unicodedata.normalize("NFKD", text).casefold()
+    normalized = unicodedata.normalize("NFKD", text)
     without_marks = "".join(
         character
         for character in normalized
         if not unicodedata.combining(character)
     )
-    tokens = tuple(_LATIN_WORD_PATTERN.findall(without_marks))
-    if len(tokens) < 3:
+    raw_tokens = tuple(_LATIN_WORD_PATTERN.findall(without_marks))
+    if len(raw_tokens) < 3:
         return False
+    tokens = tuple(token.casefold() for token in raw_tokens)
     english_score = sum(token in _ENGLISH_LANGUAGE_MARKERS for token in tokens)
-    foreign_score = max(
-        sum(token in markers for token in tokens)
-        for markers in _FOREIGN_LANGUAGE_MARKERS
+    if english_score >= 3:
+        return False
+    language, confidence = _language_identifier().classify(text)
+    return language != "en" and confidence >= 0.85
+
+
+@lru_cache(maxsize=1)
+def _language_identifier() -> LanguageIdentifier:
+    identifier = LanguageIdentifier.from_modelstring(
+        LANGID_MODEL,
+        norm_probs=True,
     )
-    return foreign_score >= 3 and foreign_score > english_score
+    identifier.set_languages(("en", "fr", "es", "de", "it", "pt", "nl", "pl"))
+    return identifier
 
 
 def collect_visible_text(value: object) -> str:
@@ -843,10 +858,27 @@ def quantitative_tokens(text: str) -> tuple[str, ...]:
 
 
 def _canonical_quantity(match: re.Match[str]) -> str:
+    multiplier_word = match.group("multiplier_word")
+    if multiplier_word is not None:
+        return "3x" if multiplier_word.casefold().startswith("triple") else "2x"
     raw_word_number = match.group("word_number")
     if raw_word_number is not None:
         number = _canonical_word_number(raw_word_number)
-        return _canonical_quantity_unit(number, match.group("word_unit"))
+        second_word_number = match.group("second_word_number")
+        if second_word_number is not None:
+            number = f"{number}-{_canonical_word_number(second_word_number)}"
+        raw_unit = match.group("word_unit")
+        if (
+            second_word_number is None
+            and _ORDINAL_WORDS.get(
+                raw_word_number.casefold().replace("-", " ").split()[-1]
+            )
+            is not None
+            and raw_unit
+            and raw_unit.casefold().strip() not in {"%", "percent", "per cent"}
+        ):
+            raw_unit = None
+        return _canonical_quantity_unit(number, raw_unit)
 
     raw_number = match.group("number")
     if raw_number is None:
@@ -863,6 +895,9 @@ def _canonical_quantity(match: re.Match[str]) -> str:
     currency = match.group("currency")
     if currency:
         number = f"{currency}{number}"
+    currency_code = match.group("currency_code")
+    if currency_code:
+        number = f"{currency_code.casefold()} {number}"
     return _canonical_quantity_unit(number, match.group("unit"))
 
 
@@ -898,6 +933,8 @@ def _canonical_word_number(raw_number: str) -> str:
     )
     if normalized == "a dozen":
         return "12"
+    if normalized == "half a":
+        return "0.5"
     tokens = [token for token in normalized.split() if token != "and"]
     ordinal = _ORDINAL_WORDS.get(tokens[-1])
     if ordinal is not None:
@@ -1059,8 +1096,9 @@ def _visible_organization_changed(
 
     organization_action_pattern = re.compile(
         rf"\b(?P<entity>{capital_token}(?:[ \t]+{capital_token}){{0,3}})"
-        r"(?=(?:['’]s)?[ \t]+(?:applies?|coordinates?|develops?|funds?|"
-        r"operates?|owns?|provides?|sponsors?|supplies?|supports?|validates?)\b)"
+        r"(?=(?:['’]s)?[ \t]+(?:applies?|collaborates?|contributes?|"
+        r"coordinates?|develops?|funds?|operates?|owns?|provides?|publishes?|"
+        r"sponsors?|supplies?|supports?|validates?)\b)"
     )
     for match in organization_action_pattern.finditer(text):
         candidate = _organization_tokens(match.group("entity"))
@@ -1071,6 +1109,18 @@ def _visible_organization_changed(
         ):
             continue
         return True
+    relationship_pattern = re.compile(
+        rf"\b(?:collaboration|partnership)\s+with\s+"
+        rf"(?P<entity>{capital_token}(?:[ \t]+{capital_token}){{0,3}})\b"
+    )
+    for match in relationship_pattern.finditer(text):
+        candidate = _organization_tokens(match.group("entity"))
+        if not _entity_candidate_allowed(
+            candidate,
+            allowed_entities,
+            technical_acronyms,
+        ):
+            return True
     return False
 
 
@@ -1078,26 +1128,7 @@ def _visible_entity_allowlist(
     report: ReportIR,
     expected_organization: str,
 ) -> frozenset[tuple[str, ...]]:
-    values: list[str] = [expected_organization, report.document_title]
-    if report.subtitle:
-        values.append(report.subtitle)
-    sections = (
-        report.executive_summary,
-        report.background_goals,
-        report.technical_solution,
-        report.outcomes,
-        report.conclusion,
-    )
-    for section in sections:
-        values.append(section.section_title)
-        document_title = getattr(section, "document_title", None)
-        if isinstance(document_title, str):
-            values.append(document_title)
-        modules = getattr(section, "modules", ())
-        values.extend(item for item in modules if isinstance(item, str))
-        table = getattr(section, "table", None)
-        if isinstance(table, StructuredTable):
-            values.extend(table.headers)
+    values: list[str] = [expected_organization]
     for member in report.team.members:
         values.append(member.full_name)
         if member.role:
@@ -1135,6 +1166,17 @@ def _entity_candidate_allowed(
 def _is_known_technical_entity(candidate: tuple[str, ...]) -> bool:
     if not candidate:
         return False
+    technical_concepts = {
+        ("Computer", "Vision"),
+        ("Deep", "Learning"),
+        ("Linear", "Regression"),
+        ("Logistic", "Regression"),
+        ("Machine", "Learning"),
+        ("Natural", "Language", "Processing"),
+        ("Reinforcement", "Learning"),
+    }
+    if candidate in technical_concepts:
+        return True
     technical_descriptors = {
         "Calibration",
         "Control",

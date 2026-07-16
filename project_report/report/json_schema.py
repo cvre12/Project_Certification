@@ -90,7 +90,7 @@ _SCHEMA_ARRAY_KEYWORDS = (
 
 
 def validate_json_schema(value: object, schema: Mapping[str, Any] | bool) -> None:
-    """Validate a value with Draft 2020-12 plus project fail-closed policy."""
+    """Validate the fail-closed project subset with Draft 2020-12 semantics."""
 
     _prevalidate_schema(schema, path="#", root=schema, seen=set())
     try:

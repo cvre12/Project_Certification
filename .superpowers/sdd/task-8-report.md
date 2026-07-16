@@ -208,7 +208,7 @@ Result: exit code 0 with no whitespace errors.
 
 This final-package review remained entirely inside Task 8. It added no Task 9 style selection, Typst, rendering, layout, PDF, or orchestration work.
 
-The JSON Schema statements in the earlier controller snapshot are superseded by this section. Runtime and schema validation now use the standards-conformant jsonschema Draft 2020-12 implementation, declared directly in pyproject.toml as jsonschema>=4.25,<5. The verification environment used jsonschema 4.25.1.
+The JSON Schema statements in the earlier controller snapshot are superseded by this section. Runtime and schema validation now use jsonschema's Draft202012Validator for the project's explicitly supported, fail-closed schema subset, declared directly in pyproject.toml as jsonschema>=4.25,<5. The verification environment used jsonschema 4.25.1. Unknown keywords, non-local references, and valid Draft vocabularies outside the project subset remain intentionally rejected.
 
 The project-specific recursive prevalidation layer still rejects unknown keywords, limits references to resolvable local JSON Pointers, and visits every nested schema branch before instance validation.
 
@@ -243,7 +243,7 @@ Every production correction below was preceded by a minimal failing regression a
    - Focused result: 4 passed.
 7. Draft 2020-12 equality and schema prevalidation:
    - RED: True satisfied a numeric const of 1, [1, 1.0] passed uniqueItems, and an invalid patternProperties regex was accepted.
-   - GREEN: Draft202012Validator.check_schema and instance validation provide standards-conformant boolean/numeric equality, JSON numeric uniqueness, and regex/schema validation. The public JSONSchemaValidationError interface and established missing-field/size messages remain stable.
+   - GREEN: Draft202012Validator.check_schema and instance validation provide library-standard boolean/numeric equality, JSON numeric uniqueness, and regex/schema validation for the supported project subset. The public JSONSchemaValidationError interface and established missing-field/size messages remain stable.
    - Full section-generation result: 20 passed.
 8. Consolidated Task 8 behavior:
    - The complete focused suite covers all eight final-package findings plus every previously approved Task 8 contract.
@@ -361,3 +361,185 @@ The final read-only re-review approved the stable snapshot with no remaining Cri
 The immediately preceding controller-review section is retained as historical evidence for commit ed99214 and snapshot 0debb20. Its stdlib-only JSON Schema and no-new-dependency statements are superseded by the final-package review evidence above.
 
 The delivered Task 8 state uses jsonschema>=4.25,<5 directly, passed the 211-test focused suite and 715-test full suite, passed compileall and diff validation, and passed the explicit five-schema/runtime closure check including TeamMember(role=None). All eight final-package Important findings have observed RED and GREEN evidence. No Task 9 work was introduced.
+
+## Post-commit dual-review hardening after 56a167b
+
+This section supersedes the earlier final-package counts and conclusions. A delayed read-only review of commit 56a167b found additional ambiguity, false-positive, and caller-side-effect edges. The controller then supplied broader variants. Every accepted production correction below was reproduced RED before implementation and rerun GREEN.
+
+### 1. Generalized offline language identification
+
+Root cause:
+
+- The first Latin-language detector used small French/Spanish/German marker tables. Clear short sentences with few markers escaped, while English technical prose containing words such as die could be misclassified.
+
+RED reproductions:
+
+- Short French, Spanish, and German: Projet technique fiable; Validación técnica robusta; Technische Validierung funktioniert.
+- Italian, Portuguese, Dutch, and Polish controller variants.
+- English false positives: LA, CE, and EST validate signals; Die casting uses die tooling; die surfaces remain stable.
+
+GREEN:
+
+- Replaced the foreign marker tables with offline deterministic langid classification, declared directly as langid>=1.1.6,<2.
+- The classifier is restricted to the relevant Latin-script language family and cached once per process.
+- Strong English technical evidence prevents short-domain-text misclassification while the classifier supplies cross-language generalization.
+- José García in English prose, uppercase abbreviations, die-casting prose, and prior English controls remain accepted.
+
+Focused language result: 13 passed.
+
+Tradeoff:
+
+- langid is an offline statistical classifier, not a remote service. Short technical fragments can be ambiguous, so bounded English technical evidence remains a deliberate false-positive guard.
+
+### 2. Temporal grammar ambiguity and expanded variants
+
+Root cause:
+
+- Bare past was treated as temporal even in spatial technical prose.
+- Indefinite a/an durations allowed a second, conflating ordinal channel selection with a time duration.
+- Noon/midnight, word clock times, recurrence variants, word fiscal periods/centuries, modal future wording, planned/recently, and short-term were absent.
+
+RED reproductions:
+
+- False positives: a second channel; propagates past the filter.
+- Bypasses: noon, midnight, three o'clock, one and a half hours, twice per week, each week, per week, fiscal year twenty-five, twentieth century, will, planned, recently, and short-term.
+
+GREEN:
+
+- Spatial past is allowed; in the past remains temporal.
+- a/an duration grammar excludes second while numeric/spelled seconds remain supported.
+- The expanded clock, recurrence, fiscal-period, century, future, planning, recency, and term grammar produces DATE_FORBIDDEN.
+- All prior listed bypasses and May controller, June valve, spring mechanism controls remain covered.
+
+Focused temporal result: 44 original/ambiguity cases and 30 expanded-bypass/control cases passed.
+
+### 3. Source artifacts and contextual author surnames
+
+Root cause:
+
+- Direct source patterns omitted common research/publication/equation variants.
+- Derived surnames were inserted into the global prohibited-fragment set, so ordinary words such as green and May could collide with author names.
+
+RED reproductions:
+
+- According to research, A paper, Our study, Scholars reported, dissertation, abstract, Vol. 12 No. 3, F=ma, and y=mx+b.
+- Ada Green versus A green indicator; Ada May versus The May controller.
+
+GREEN:
+
+- Direct attribution, publication metadata, and compact equation patterns cover the variants.
+- Author surnames are no longer globally forbidden fragments. They trigger only in bounded citation/attribution contexts such as Doe describes, according to Doe, Doe et al., or reported by Doe.
+- The existing authoritative Doe surname test remains rejected; Green/May ordinary prose remains accepted.
+
+Focused source result: 21 passed.
+
+Minor disposition:
+
+- The delayed review's short-surname homonym Minor was fixed as part of this contextual author-reference change rather than deferred.
+
+### 4. Organization entity authority boundaries
+
+Root cause:
+
+- The action-context verb set omitted collaborates, contributes, and publishes, and no partnership-with pattern existed.
+- Generated titles, modules, and table headers were used as allowlist inputs, permitting output fields to authorize their own extra organization.
+- Common technical concepts before supports/validates were treated as organizations.
+
+RED reproductions:
+
+- Google collaborates, Acme contributes, IBM Research publishes, and partnership with Google.
+- Self-authorization through a generated module, section title, or table header named Google.
+- Technical false positives: Machine Learning supports automation; Linear Regression supports the method.
+
+GREEN:
+
+- Added the organizational action/relationship contexts.
+- The allowlist now derives only from the frozen primary organization and team identities/roles; generated narrative/structural fields cannot self-authorize.
+- Exact curated technical concepts and existing technical-entity rules prevent the reviewed technical false positives.
+
+Focused organization result: 20 passed.
+
+### 5. Complete word/currency/multiplier quantity semantics
+
+Root cause:
+
+- Spelled quantities kept percentages but dropped other following units.
+- Spelled ranges split into bare endpoints.
+- Lexical ordinal compounds such as first-class were scanned.
+- Currency codes, the rupee symbol, fractional phrases, and multiplier verbs were absent.
+
+RED reproductions:
+
+- twelve kg/meters, a dozen sensors, three to five ms, USD 12, ₹12, half a percent, doubles, and first-class validation.
+- Bare 12 allowlist incorrectly authorized twelve kg, a dozen sensors, USD 12, and ₹12.
+
+GREEN:
+
+- Spelled cardinal/dozen quantities retain following units/nouns.
+- Spelled ranges canonicalize as one range token.
+- Currency codes and symbols remain attached; half a percent canonicalizes to 0.5 percent; doubles/triples canonicalize to multiplier tokens.
+- Hyphenated lexical compounds are excluded, while genuine ordinals remain available as quantitative tokens.
+- Bare-number authorization no longer grants units, currencies, ranges, or multipliers.
+
+Focused quantity result: 24 prior/meaning cases and 22 expanded cases passed.
+
+### 6. Frozen-hash snapshot before word-target behavior
+
+Root cause:
+
+- word_target validation compared word_target < 0 before acquiring the frozen baseline. An int subclass could overload comparison and mutate unrelated hashes before the snapshot.
+
+RED reproduction:
+
+- MutatingWordTarget changed the team hash during __lt__; repair completed and accepted the changed baseline.
+
+GREEN:
+
+- The stable unrelated-hash snapshot is now the first operation in repair_section.
+- word-target type/range validation, validation-error iteration, every other caller-controlled collection read, prompt/model work, parsing, validation, and all exits remain inside the guarded try/finally.
+- A pre-model comparison continues to prevent invocation after payload-side mutation.
+
+Focused hash result: 3 critical ordering paths passed, with the complete repair integration suite included below.
+
+### 7. Accurate JSON Schema subset contract
+
+Review evaluation:
+
+- Full Draft 2020-12 vocabulary support was not an approved requirement. The explicit architecture requires project unknown-keyword fail-closed behavior and local JSON Pointer references.
+- Therefore unevaluatedProperties and local-anchor reference acceptance were not added.
+
+Documentation correction:
+
+- The public docstring and report now describe a fail-closed project Draft-2020-12 subset implemented with Draft202012Validator semantics.
+- They no longer claim full Draft vocabulary/reference compatibility.
+- jsonschema>=4.25,<5 remains a direct dependency and provides the required const, enum, uniqueItems, meta-schema, regex, and supported-keyword semantics.
+
+### Final post-review verification
+
+Focused Task 8:
+
+    python -m pytest tests/unit/test_report_ir.py tests/integration/test_section_generation.py tests/integration/test_section_repair.py -v
+    271 passed in 4.23s
+
+Full repository:
+
+    python -m pytest
+    775 passed in 42.90s
+
+Static and closure:
+
+    python -m compileall -q project_report tests
+    git diff --check
+
+Both exited 0. The explicit closure script reported:
+
+    dependencies: jsonschema=4.25.1; langid=1.1.6
+    schema closure: 5 static/runtime pairs + project Draft-2020-12 subset payloads + ReportIR/TeamComposition/TeamMember(role=None)
+
+### Post-review concerns
+
+- Offline language identification is deterministic for a fixed langid model/version but remains probabilistic classification. The regression set covers eight Latin-script languages plus technical English ambiguity, abbreviations, and accented names.
+- Organization detection remains a bounded deterministic entity policy rather than general NER. Output fields cannot self-authorize; reviewed technical concepts are explicitly distinguished.
+- The schema API intentionally accepts only the documented project subset. Unsupported but otherwise valid Draft vocabularies fail closed by design.
+- The global Python environment still has unrelated pip-check conflicts for mcp-server-fetch/httpx and pyinstaller/pefile; project tests, compilation, closure, and dependency imports pass.
+- No Task 9 work was introduced.

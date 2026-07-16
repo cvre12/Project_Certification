@@ -9,6 +9,7 @@ dependencies = [
   "rapidfuzz>=3.9,<4",
   "Jinja2>=3.1,<4",
   "jsonschema>=4.25,<5",
+  "langid>=1.1.6,<2",
 ]
 
 [project.optional-dependencies]

@@ -423,6 +423,10 @@ def test_additional_organization_is_rejected() -> None:
         "Google supplies the result.",
         "Acme validates the output.",
         "IBM Research supports the review.",
+        "Google collaborates on validation.",
+        "Acme contributes the method.",
+        "IBM Research publishes the result.",
+        "The team forms a partnership with Google.",
     ),
 )
 def test_visible_organization_rejects_bare_additional_entities(
@@ -475,6 +479,38 @@ def test_visible_organization_allowlist_handles_team_members_without_roles() -> 
     )
 
     assert "ORGANIZATION_NAME_CHANGED" not in validate_report_ir(
+        report, context=_context()
+    ).error_codes
+
+
+@pytest.mark.parametrize("self_authorizing_field", ("module", "title", "header"))
+def test_generated_structural_fields_cannot_authorize_organizations(
+    self_authorizing_field: str,
+) -> None:
+    report = _report()
+    technical_solution = report.technical_solution.model_copy(
+        update={"paragraphs": ("Google supports the method.",)}
+    )
+    if self_authorizing_field == "module":
+        technical_solution = technical_solution.model_copy(
+            update={"modules": ("Google",)}
+        )
+    elif self_authorizing_field == "title":
+        technical_solution = technical_solution.model_copy(
+            update={"section_title": "Google"}
+        )
+    else:
+        technical_solution = technical_solution.model_copy(
+            update={
+                "table": StructuredTable(
+                    headers=("Google",),
+                    rows=(("Bounded value",),),
+                )
+            }
+        )
+    report = report.model_copy(update={"technical_solution": technical_solution})
+
+    assert "ORGANIZATION_NAME_CHANGED" in validate_report_ir(
         report, context=_context()
     ).error_codes
 
@@ -569,6 +605,8 @@ def test_visible_organization_allows_exact_punctuation_possessive_and_acronym(
         "The Validation Laboratory, a bounded environment, isolates faults.",
         "A Validation Laboratory, a bounded environment, isolates faults.",
         "Apex Validation Laboratory, a bounded environment, isolates faults.",
+        "Machine Learning supports automation.",
+        "Linear Regression supports the method.",
     ),
 )
 def test_organization_detection_avoids_technical_suffix_false_positives(
@@ -647,11 +685,47 @@ def test_visible_text_allows_accented_person_names_in_english_prose() -> None:
 
 
 @pytest.mark.parametrize(
+    "foreign_sentence",
+    (
+        "Projet technique fiable.",
+        "Validación técnica robusta.",
+        "Technische Validierung funktioniert.",
+        "Il progetto migliora validazione, affidabilità e sicurezza.",
+        "O projeto melhora validação, confiabilidade e segurança.",
+        "Het project verbetert validatie en vermindert fouten.",
+        "Projekt poprawia walidację i zmniejsza liczbę błędów.",
+    ),
+)
+def test_visible_text_rejects_short_high_signal_foreign_sentences(
+    foreign_sentence: str,
+) -> None:
+    assert "NON_ENGLISH_TEXT_FORBIDDEN" in validate_visible_text(
+        foreign_sentence
+    ).error_codes
+
+
+def test_visible_text_allows_uppercase_technical_abbreviations() -> None:
+    result = validate_visible_text("LA, CE, and EST validate signals.")
+
+    assert "NON_ENGLISH_TEXT_FORBIDDEN" not in result.error_codes
+
+
+def test_visible_text_allows_english_die_casting_terminology() -> None:
+    result = validate_visible_text(
+        "Die casting uses die tooling; die surfaces remain stable."
+    )
+
+    assert "NON_ENGLISH_TEXT_FORBIDDEN" not in result.error_codes
+
+
+@pytest.mark.parametrize(
     "ordinary_text",
     (
         "The May controller validates permission before execution.",
         "The June valve isolates the pressure boundary.",
         "The spring mechanism absorbs transient movement.",
+        "The controller uses a second channel.",
+        "The signal propagates past the filter.",
     ),
 )
 def test_date_detection_avoids_common_technical_false_positives(
@@ -713,6 +787,19 @@ def test_no_time_policy_rejects_relative_chronological_and_duration_language(
         "FY25 defines the target.",
         "The platform reflects 1990s constraints.",
         "The coming months expand validation.",
+        "The review starts at noon.",
+        "The review ends at midnight.",
+        "The review starts at three o'clock.",
+        "The review lasts one and a half hours.",
+        "The review occurs twice per week.",
+        "The review occurs each week.",
+        "The review occurs per week.",
+        "Fiscal year twenty-five defines the target.",
+        "The method reflects twentieth century practice.",
+        "The design will expand validation.",
+        "The planned review remains bounded.",
+        "The result was reviewed recently.",
+        "The design supports short-term monitoring.",
     ),
 )
 def test_no_time_policy_rejects_additional_temporal_bypasses(
@@ -823,6 +910,15 @@ def test_visible_text_rejects_strengthened_source_artifact_categories(
         ("Volume 12 Issue 3 describes the method.", "PUBLICATION_METADATA_FORBIDDEN"),
         ("Volume 12, Issue 3 describes the method.", "PUBLICATION_METADATA_FORBIDDEN"),
         ("E=mc² expresses the relationship.", "FORMULA_FORBIDDEN"),
+        ("According to research, the method remains bounded.", "SOURCE_ATTRIBUTION_FORBIDDEN"),
+        ("A paper describes the method.", "SOURCE_ATTRIBUTION_FORBIDDEN"),
+        ("Our study describes the method.", "SOURCE_ATTRIBUTION_FORBIDDEN"),
+        ("Scholars reported the method.", "SOURCE_ATTRIBUTION_FORBIDDEN"),
+        ("The dissertation describes the method.", "PUBLICATION_METADATA_FORBIDDEN"),
+        ("The abstract describes the method.", "PUBLICATION_METADATA_FORBIDDEN"),
+        ("Vol. 12 No. 3 describes the method.", "PUBLICATION_METADATA_FORBIDDEN"),
+        ("F=ma expresses the relationship.", "FORMULA_FORBIDDEN"),
+        ("y=mx+b expresses the relationship.", "FORMULA_FORBIDDEN"),
     ),
 )
 def test_visible_text_rejects_additional_source_artifact_bypasses(
@@ -849,6 +945,38 @@ def test_report_rejects_prohibited_author_surname_only() -> None:
     )
 
     assert "PROHIBITED_SOURCE_CONTENT" in validate_report_ir(
+        report,
+        context=_context().model_copy(update={"technical_facts": technical_facts}),
+    ).error_codes
+
+
+@pytest.mark.parametrize(
+    ("author", "ordinary_text"),
+    (
+        ("Ada Green", "A green indicator confirms the boundary."),
+        ("Ada May", "The May controller validates permission."),
+    ),
+)
+def test_author_surname_detection_requires_citation_context(
+    author: str,
+    ordinary_text: str,
+) -> None:
+    report = _report().model_copy(
+        update={
+            "conclusion": _report().conclusion.model_copy(
+                update={"paragraphs": (ordinary_text,)}
+            )
+        }
+    )
+    technical_facts = _technical_facts_with_prohibited().model_copy(
+        update={
+            "prohibited": _technical_facts_with_prohibited().prohibited.model_copy(
+                update={"authors": (author,)}
+            )
+        }
+    )
+
+    assert "PROHIBITED_SOURCE_CONTENT" not in validate_report_ir(
         report,
         context=_context().model_copy(update={"technical_facts": technical_facts}),
     ).error_codes
@@ -950,6 +1078,27 @@ def test_quantitative_tokens_cover_currency_ratios_ranges_and_words(
     assert quantitative_tokens(text) == (expected_token,)
 
 
+@pytest.mark.parametrize(
+    ("text", "expected_tokens"),
+    (
+        ("The mass is twelve kg.", ("12 kg",)),
+        ("The batch contains a dozen sensors.", ("12 sensors",)),
+        ("The range is three to five ms.", ("3-5 ms",)),
+        ("The length is twelve meters.", ("12 meters",)),
+        ("The budget is USD 12.", ("usd 12",)),
+        ("The budget is ₹12.", ("₹12",)),
+        ("The result improves by half a percent.", ("0.5 percent",)),
+        ("The method doubles throughput.", ("2x",)),
+        ("The design uses first-class validation.", ()),
+    ),
+)
+def test_word_quantity_tokens_preserve_meaning_and_avoid_lexical_compounds(
+    text: str,
+    expected_tokens: tuple[str, ...],
+) -> None:
+    assert quantitative_tokens(text) == expected_tokens
+
+
 @pytest.mark.parametrize("currency_quantity", ("$12", "€12"))
 def test_currency_prefixed_quantity_does_not_equal_bare_allowlist_number(
     currency_quantity: str,
@@ -996,6 +1145,27 @@ def test_a_dozen_is_scanned_and_requires_allowlist_support() -> None:
 
     assert "QUANTIFICATION_NOT_ALLOWED" in validate_report_ir(
         report, context=_context()
+    ).error_codes
+
+
+@pytest.mark.parametrize(
+    "unsupported_quantity",
+    ("twelve kg", "a dozen sensors", "USD 12", "₹12", "half a percent", "doubles"),
+)
+def test_word_quantity_units_do_not_inherit_bare_number_authorization(
+    unsupported_quantity: str,
+) -> None:
+    report = _report().model_copy(
+        update={
+            "technical_solution": _report().technical_solution.model_copy(
+                update={"paragraphs": (f"The unsupported value is {unsupported_quantity}.",)}
+            )
+        }
+    )
+    context = _context().model_copy(update={"allowed_quantitative_claims": ("12",)})
+
+    assert "QUANTIFICATION_NOT_ALLOWED" in validate_report_ir(
+        report, context=context
     ).error_codes
 
 
