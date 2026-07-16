@@ -74,14 +74,7 @@ class BaseSection(ReportContentModel):
 class ExecutiveSummarySection(BaseSection):
     """Executive summary content generated with the document-title prompt."""
 
-    document_title: str | None = None
-
-    @field_validator("document_title")
-    @classmethod
-    def validate_proposed_document_title(cls, value: str | None) -> str | None:
-        if value is not None and not value.strip():
-            raise ValueError("document_title must be null or non-blank")
-        return value
+    document_title: str = Field(min_length=1)
 
 
 class BackgroundGoalsSection(BaseSection):

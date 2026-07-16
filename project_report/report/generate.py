@@ -9,6 +9,7 @@ from pydantic import BaseModel
 from project_report.paper.models import ComposedPrompt
 from project_report.prompts.composer import compose_prompt_spec
 from project_report.prompts.models import PromptSpec
+from project_report.report.json_schema import validate_json_schema
 from project_report.report.models import (
     BackgroundGoalsSection,
     BaseSection,
@@ -106,21 +107,9 @@ def validate_schema_object_shape(
     payload: Mapping[str, Any],
     schema: Mapping[str, Any],
 ) -> None:
-    """Enforce top-level JSON-schema closure before applying typed validation."""
+    """Enforce the full project JSON-schema subset before typed validation."""
 
-    required = schema.get("required", ())
-    if not isinstance(required, list):
-        raise TypeError("response schema required must be an array")
-    missing = sorted(set(required) - set(payload))
-    if missing:
-        raise ValueError(f"model response is missing required schema fields: {missing}")
-    if schema.get("additionalProperties") is False:
-        properties = schema.get("properties", {})
-        if not isinstance(properties, Mapping):
-            raise TypeError("response schema properties must be an object")
-        extras = sorted(set(payload) - set(properties))
-        if extras:
-            raise ValueError(f"model response has undeclared schema fields: {extras}")
+    validate_json_schema(payload, schema)
 
 
 def _json_ready_mapping(context: Mapping[str, object] | BaseModel) -> dict[str, object]:

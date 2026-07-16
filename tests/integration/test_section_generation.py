@@ -5,6 +5,10 @@ import pytest
 from project_report.paper.models import ComposedPrompt
 from project_report.prompts.registry import PROMPT_REGISTRY
 from project_report.report.generate import generate_section
+from project_report.report.json_schema import (
+    JSONSchemaValidationError,
+    validate_json_schema,
+)
 from project_report.report.models import ExecutiveSummarySection, TechnicalSolutionSection
 from project_report.writing_strategy.models import WritingStrategy, WritingStrategySelection
 
@@ -177,6 +181,85 @@ def test_title_summary_generation_preserves_proposed_document_title() -> None:
 
     assert isinstance(section, ExecutiveSummarySection)
     assert section.document_title == "Reliable Validation Architecture"
+
+
+def test_generation_enforces_nested_and_value_level_json_schema_constraints() -> None:
+    client = RecordingModelClient(
+        {
+            "document_title": None,
+            "section_title": "Executive Summary",
+            "paragraphs": ["The architecture isolates validation concerns."],
+            "numbered_items": [],
+            "used_fact_ids": ["fact-001"],
+        }
+    )
+
+    with pytest.raises(ValueError, match="document_title"):
+        generate_section("executive_summary", _context(), PROMPT_REGISTRY, client)
+
+
+def test_json_schema_validator_enforces_composition_and_ref_siblings() -> None:
+    with pytest.raises(JSONSchemaValidationError, match="at most 3"):
+        validate_json_schema(
+            {"name": "too long"},
+            {
+                "type": "object",
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "allOf": [{"maxLength": 3}],
+                    }
+                },
+                "required": ["name"],
+                "additionalProperties": False,
+            },
+        )
+
+    with pytest.raises(JSONSchemaValidationError, match="at least 2"):
+        validate_json_schema(
+            "x",
+            {
+                "$defs": {"text": {"type": "string"}},
+                "$ref": "#/$defs/text",
+                "minLength": 2,
+            },
+        )
+
+
+def test_json_schema_validator_fails_closed_on_unknown_assertion_keywords() -> None:
+    with pytest.raises(JSONSchemaValidationError, match="unsupported schema keyword"):
+        validate_json_schema("value", {"type": "string", "mysteryLimit": 3})
+
+
+@pytest.mark.parametrize(
+    "schema",
+    (
+        {
+            "type": "object",
+            "properties": {"x": {"type": "string", "mysteryLimit": 3}},
+        },
+        {
+            "type": "string",
+            "$defs": {"bad": {"mysteryLimit": 3}},
+        },
+        {
+            "anyOf": [{"type": "object"}, {"mysteryLimit": 3}],
+        },
+        {
+            "type": "object",
+            "additionalProperties": "no",
+        },
+    ),
+)
+def test_json_schema_validator_prevalidates_the_entire_schema_graph(
+    schema: dict[str, object],
+) -> None:
+    with pytest.raises(JSONSchemaValidationError):
+        validate_json_schema({}, schema)
+
+
+def test_json_schema_validator_accepts_boolean_composition_branches() -> None:
+    validate_json_schema("x", {"anyOf": [False, {"type": "string"}]})
 
 
 def test_background_generation_consumes_both_frozen_background_strategies() -> None:

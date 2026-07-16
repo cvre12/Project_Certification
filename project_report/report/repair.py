@@ -74,6 +74,7 @@ REPAIR_PROMPT_REGISTRY: Mapping[str, PromptSpec] = MappingProxyType(
         for section_name, schema_file in _SCHEMA_FILES.items()
     }
 )
+_MAPPING_PROXY_TYPE = type(MappingProxyType({}))
 
 _SECTION_LOCAL_REPAIR_CODES = frozenset(
     {
@@ -127,35 +128,40 @@ def repair_section(
             "targeted section repair cannot verify report-level errors without "
             f"additional forbidden context: {unverifiable_codes}"
         )
-    before_hashes = dict(unrelated_frozen_hashes)
-    payload: dict[str, object] = {
-        "failing_section": failing_section.model_dump(mode="json"),
-        "schema": dict(schema),
-        "allowed_fact_ids": sorted(set(allowed_fact_ids)),
-        "frozen_strategy": frozen_strategy.model_dump(mode="json"),
-        "word_target": word_target,
-        "validation_errors": [_serialize_error(error) for error in validation_errors],
-    }
-    if set(payload) != _REPAIR_INPUT_KEYS:
-        raise AssertionError("targeted repair payload contract changed")
+    before_hashes = _snapshot_frozen_hashes(unrelated_frozen_hashes)
+    try:
+        allowed_id_set = set(allowed_fact_ids)
+        payload: dict[str, object] = {
+            "failing_section": failing_section.model_dump(mode="json"),
+            "schema": dict(schema),
+            "allowed_fact_ids": sorted(allowed_id_set),
+            "frozen_strategy": frozen_strategy.model_dump(mode="json"),
+            "word_target": word_target,
+            "validation_errors": [
+                _serialize_error(error) for error in validation_errors
+            ],
+        }
+        if set(payload) != _REPAIR_INPUT_KEYS:
+            raise AssertionError("targeted repair payload contract changed")
 
-    section_name = failing_section.__class__.__name__
-    try:
-        spec = REPAIR_PROMPT_REGISTRY[section_name]
-    except KeyError as exc:
-        raise TypeError(f"unsupported repair section type: {section_name}") from exc
-    prompt = compose_prompt_spec(
-        spec,
-        payload,
-        response_schema=schema,
-        validate_variables=False,
-    )
-    try:
+        section_name = failing_section.__class__.__name__
+        try:
+            spec = REPAIR_PROMPT_REGISTRY[section_name]
+        except KeyError as exc:
+            raise TypeError(
+                f"unsupported repair section type: {section_name}"
+            ) from exc
+        prompt = compose_prompt_spec(
+            spec,
+            payload,
+            response_schema=schema,
+            validate_variables=False,
+        )
         response = invoke_model_client(model_client, prompt)
         replacement_payload = parse_model_object(response)
         validate_schema_object_shape(replacement_payload, schema)
         replacement = failing_section.__class__.model_validate(replacement_payload)
-        invalid_ids = sorted(set(replacement.used_fact_ids) - set(allowed_fact_ids))
+        invalid_ids = sorted(set(replacement.used_fact_ids) - allowed_id_set)
         if invalid_ids:
             raise ValueError(
                 f"repaired section introduced fact IDs outside the allowlist: {invalid_ids}"
@@ -209,6 +215,25 @@ def _assert_frozen_hashes_unchanged(
         raise FrozenArtifactChangedError(
             f"targeted repair changed unrelated frozen hashes: {changed}"
         )
+
+
+def _snapshot_frozen_hashes(hashes: Mapping[str, str]) -> dict[str, str]:
+    if type(hashes) not in {dict, _MAPPING_PROXY_TYPE}:
+        raise FrozenArtifactChangedError(
+            "frozen-hash snapshot requires a plain dict or immutable mapping proxy"
+        )
+    try:
+        first = dict(hashes)
+        second = dict(hashes)
+    except Exception as exc:
+        raise FrozenArtifactChangedError(
+            "frozen-hash snapshot failed during acquisition"
+        ) from exc
+    if first != second:
+        raise FrozenArtifactChangedError(
+            "frozen-hash snapshot changed during acquisition"
+        )
+    return first
 
 
 __all__ = [

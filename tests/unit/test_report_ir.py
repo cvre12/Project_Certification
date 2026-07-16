@@ -4,6 +4,7 @@ import pytest
 from pydantic import ValidationError
 
 from project_report.models.input import ReportRequest, WordBudget
+from project_report.paper.models import ProhibitedPaperMetadata, TechnicalFacts
 from project_report.report.models import (
     BackgroundGoalsSection,
     ConclusionSection,
@@ -15,9 +16,11 @@ from project_report.report.models import (
 )
 from project_report.report.validate import (
     ReportValidationContext,
+    quantitative_tokens,
     validate_report_ir,
     validate_section,
     validate_visible_text,
+    word_target_bounds,
 )
 from project_report.report.word_count import (
     count_english_words,
@@ -83,6 +86,7 @@ def _report(organization: str = "Northbridge Systems") -> ReportIR:
         document_title="Reliable Validation Architecture",
         subtitle=None,
         executive_summary=ExecutiveSummarySection(
+            document_title="Reliable Validation Architecture",
             section_title="Executive Summary",
             paragraphs=(f"{organization} applies a reliable validation architecture.",),
         ),
@@ -167,6 +171,15 @@ def test_report_ir_is_frozen_and_contains_no_presentation_fields() -> None:
             modules=("Validation",),
             table=None,
             palette="blue",
+        )
+
+
+def test_executive_summary_runtime_contract_requires_nonempty_document_title() -> None:
+    with pytest.raises(ValidationError, match="document_title"):
+        ExecutiveSummarySection(
+            document_title=None,
+            section_title="Executive Summary",
+            paragraphs=("Bounded validation content.",),
         )
 
 
@@ -287,6 +300,15 @@ def test_word_target_uses_exact_five_percent_tolerance() -> None:
     ).error_codes
 
 
+def test_word_target_bounds_use_exact_integer_arithmetic_for_large_targets() -> None:
+    target = 10_000_000_000_000_001
+
+    assert word_target_bounds(target) == (
+        9_500_000_000_000_001,
+        10_500_000_000_000_001,
+    )
+
+
 def test_word_count_handles_contractions_hyphens_and_structured_content(
     sample_table: StructuredTable,
 ) -> None:
@@ -328,6 +350,7 @@ def test_company_name_variant_in_visible_text_is_rejected_even_when_team_is_exac
     report = _report().model_copy(
         update={
             "executive_summary": ExecutiveSummarySection(
+                document_title="Reliable Validation Architecture",
                 section_title="Executive Summary",
                 paragraphs=("Northbridge System applies a validation architecture.",),
             )
@@ -352,6 +375,7 @@ def test_exact_company_name_allows_sentence_punctuation_and_possessive_use(
     report = _report().model_copy(
         update={
             "executive_summary": ExecutiveSummarySection(
+                document_title="Reliable Validation Architecture",
                 section_title="Executive Summary",
                 paragraphs=(sentence,),
             )
@@ -367,6 +391,7 @@ def test_short_company_name_prefix_is_still_locked() -> None:
     report = _report("IBM Research").model_copy(
         update={
             "executive_summary": ExecutiveSummarySection(
+                document_title="Reliable Validation Architecture",
                 section_title="Executive Summary",
                 paragraphs=("IBM Labs applies a validation architecture.",),
             )
@@ -393,11 +418,95 @@ def test_additional_organization_is_rejected() -> None:
 
 
 @pytest.mark.parametrize(
+    "additional_entity",
+    (
+        "Eastlake Research Institute supplies the method.",
+        "Acme Labs validates the output.",
+        "Regional Energy Agency funds the work.",
+        "Open Science Foundation sponsors the review.",
+        "Grid Safety Association provides guidance.",
+        "NASA provides validation support.",
+        "Eastlake Research Institute coordinates review.",
+        "UNESCO coordinates validation support.",
+        "NASA’s model supports review.",
+        "Northbridge Systems Europe validates the output.",
+        "Eastlake Research Institutes supply the method.",
+        "The Open Science Foundation supports the review.",
+        "Regional Energy Agencies fund the work.",
+        "The Open Science Foundation, an independent body, supports the review.",
+        "NASA, an external agency, supports the review.",
+    ),
+)
+def test_visible_organization_allowlist_rejects_explicit_additional_entities(
+    additional_entity: str,
+) -> None:
+    report = _report().model_copy(
+        update={
+            "outcomes": _report().outcomes.model_copy(
+                update={"paragraphs": (additional_entity,)}
+            )
+        }
+    )
+
+    assert "ORGANIZATION_NAME_CHANGED" in validate_report_ir(
+        report, context=_context()
+    ).error_codes
+
+
+def test_visible_organization_rejects_extension_of_single_token_primary_name() -> None:
+    report = _report("Northbridge").model_copy(
+        update={
+            "executive_summary": ExecutiveSummarySection(
+                document_title="Reliable Validation Architecture",
+                section_title="Executive Summary",
+                paragraphs=("Northbridge Labs validates the output.",),
+            )
+        }
+    )
+
+    assert "ORGANIZATION_NAME_CHANGED" in validate_report_ir(
+        report, context=_context("Northbridge")
+    ).error_codes
+
+
+@pytest.mark.parametrize(
+    ("organization", "visible_text"),
+    (
+        (
+            "Northbridge Systems, Inc.",
+            "Northbridge Systems, Inc.'s validation architecture is bounded.",
+        ),
+        ("NASA", "NASA's validation architecture is bounded."),
+    ),
+)
+def test_visible_organization_allows_exact_punctuation_possessive_and_acronym(
+    organization: str,
+    visible_text: str,
+) -> None:
+    report = _report(organization).model_copy(
+        update={
+            "executive_summary": ExecutiveSummarySection(
+                document_title="Reliable Validation Architecture",
+                section_title="Executive Summary",
+                paragraphs=(visible_text,),
+            )
+        }
+    )
+
+    assert "ORGANIZATION_NAME_CHANGED" not in validate_report_ir(
+        report, context=_context(organization)
+    ).error_codes
+
+
+@pytest.mark.parametrize(
     "technical_text",
     (
         "Control Systems isolate validation faults.",
         "The Validation Group reviews output.",
         "The Laboratory Systems remain bounded.",
+        "The Validation Laboratory, a bounded environment, isolates faults.",
+        "A Validation Laboratory, a bounded environment, isolates faults.",
+        "Apex Validation Laboratory, a bounded environment, isolates faults.",
     ),
 )
 def test_organization_detection_avoids_technical_suffix_false_positives(
@@ -428,18 +537,79 @@ def test_chinese_detection_covers_supplementary_ideographs(character: str) -> No
 
 
 @pytest.mark.parametrize(
+    "non_english_text",
+    (
+        "Проект проверяет систему.",
+        "프로젝트 검증",
+        "プロジェクト検証",
+        "مشروع التحقق",
+        "𐌰 validation",
+    ),
+)
+def test_visible_text_rejects_non_latin_scripts(non_english_text: str) -> None:
+    assert "NON_ENGLISH_SCRIPT_FORBIDDEN" in validate_visible_text(
+        non_english_text
+    ).error_codes
+
+
+def test_visible_text_allows_latin_accents_symbols_and_technical_notation() -> None:
+    result = validate_visible_text(
+        "José García validates a naïve façade at 5 °C using the µs signal."
+    )
+
+    assert "NON_ENGLISH_SCRIPT_FORBIDDEN" not in result.error_codes
+
+
+@pytest.mark.parametrize(
     "ordinary_text",
     (
         "The May controller validates permission before execution.",
         "The June valve isolates the pressure boundary.",
         "The spring mechanism absorbs transient movement.",
-        "Q1 is the internal name of the quality gate.",
     ),
 )
 def test_date_detection_avoids_common_technical_false_positives(
     ordinary_text: str,
 ) -> None:
     assert "DATE_FORBIDDEN" not in validate_visible_text(ordinary_text).error_codes
+
+
+@pytest.mark.parametrize(
+    "temporal_text",
+    (
+        "Q1 defines the review target.",
+        "The review happens tomorrow.",
+        "The system is currently under review.",
+        "The next phase expands validation.",
+        "The result will be reviewed later.",
+        "Updated status is available.",
+        "Status updates are available.",
+        "Configure the input, then deploy the service.",
+        "The operations execute sequentially.",
+        "The steps run in sequence.",
+        "The schedule defines project milestones.",
+        "In spring, deployment begins.",
+        "The design uses a 6-month interval.",
+        "The design uses a six-month interval.",
+        "The review continues for six months.",
+        "The review starts soon.",
+        "The prior phase establishes control.",
+        "Phase A isolates input.",
+        "The process lasts thirteen months.",
+        "The response is reviewed weekly.",
+        "The future design supports reuse.",
+        "The first phase establishes control.",
+        "The review starts now.",
+        "The review spans half a year.",
+        "The response is reviewed biweekly.",
+        "The first implementation phase establishes control.",
+        "The review begins immediately.",
+    ),
+)
+def test_no_time_policy_rejects_relative_chronological_and_duration_language(
+    temporal_text: str,
+) -> None:
+    assert "DATE_FORBIDDEN" in validate_visible_text(temporal_text).error_codes
 
 
 def test_report_rejects_unallowed_fact_ids_and_quantities() -> None:
@@ -462,6 +632,76 @@ def test_report_rejects_unallowed_fact_ids_and_quantities() -> None:
     )
 
 
+def _technical_facts_with_prohibited() -> TechnicalFacts:
+    return TechnicalFacts(
+        facts=(),
+        prohibited=ProhibitedPaperMetadata(
+            paper_title="Adaptive Validation Framework",
+            authors=("Ada Smith",),
+            affiliations=("Eastlake Research Institute",),
+            doi="10.1000/XYZ.1",
+            publication_details=("Control Systems Conference",),
+            dates=("June 2025",),
+            references_citations=("Smith et al. [4]",),
+            patents_ip_identifiers=("US 123 Patent",),
+            formulas_equations=("E = mc^2",),
+            figure_table_content_captions=("Figure 2: Validation Flow",),
+        ),
+    )
+
+
+@pytest.mark.parametrize(
+    "visible_fragment",
+    (
+        "adaptive-validation framework",
+        "ADA SMITH",
+        "eastlake research institute",
+        "10.1000 xyz.1",
+        "control systems conference",
+        "smith et al 4",
+        "us 123 patent",
+        "e mc 2",
+        "figure 2 validation flow",
+    ),
+)
+def test_report_derives_normalized_prohibited_fragments_from_technical_facts(
+    visible_fragment: str,
+) -> None:
+    report = _report().model_copy(
+        update={
+            "conclusion": _report().conclusion.model_copy(
+                update={"paragraphs": (f"The report exposes {visible_fragment} here.",)}
+            )
+        }
+    )
+    context = _context().model_copy(
+        update={"technical_facts": _technical_facts_with_prohibited()}
+    )
+
+    assert "PROHIBITED_SOURCE_CONTENT" in validate_report_ir(
+        report, context=context
+    ).error_codes
+
+
+@pytest.mark.parametrize(
+    ("artifact_text", "expected_code"),
+    (
+        ("The authors reported this result.", "SOURCE_ATTRIBUTION_FORBIDDEN"),
+        ("This study established the method.", "SOURCE_ATTRIBUTION_FORBIDDEN"),
+        ("Smith et al. described the method.", "CITATION_FORBIDDEN"),
+        ("The work appeared at a validation conference.", "PUBLICATION_METADATA_FORBIDDEN"),
+        ("The caption explains the validation flow.", "FIGURE_REFERENCE_FORBIDDEN"),
+        ("Figure content shows the validation flow.", "FIGURE_REFERENCE_FORBIDDEN"),
+        ("The formula expresses the relationship.", "FORMULA_FORBIDDEN"),
+    ),
+)
+def test_visible_text_rejects_strengthened_source_artifact_categories(
+    artifact_text: str,
+    expected_code: str,
+) -> None:
+    assert expected_code in validate_visible_text(artifact_text).error_codes
+
+
 def test_quantitative_allowlist_uses_exact_number_tokens_not_substrings() -> None:
     report = _report().model_copy(
         update={
@@ -476,6 +716,100 @@ def test_quantitative_allowlist_uses_exact_number_tokens_not_substrings() -> Non
 
     assert "QUANTIFICATION_NOT_ALLOWED" in validate_report_ir(
         report, context=context
+    ).error_codes
+
+
+@pytest.mark.parametrize("unsupported_token", ("12x", "12ms"))
+def test_quantitative_allowlist_preserves_attached_units_and_multipliers(
+    unsupported_token: str,
+) -> None:
+    report = _report().model_copy(
+        update={
+            "technical_solution": _report().technical_solution.model_copy(
+                update={"paragraphs": (f"The measured value is {unsupported_token}.",)}
+            )
+        }
+    )
+    context = _context().model_copy(
+        update={"allowed_quantitative_claims": ("The input uses 12 sensors.",)}
+    )
+
+    assert "QUANTIFICATION_NOT_ALLOWED" in validate_report_ir(
+        report, context=context
+    ).error_codes
+
+
+def test_quantitative_allowlist_accepts_the_exact_number_and_unit_phrase() -> None:
+    report = _report().model_copy(
+        update={
+            "technical_solution": _report().technical_solution.model_copy(
+                update={"paragraphs": ("The input uses 12 sensors.",)}
+            )
+        }
+    )
+    context = _context().model_copy(
+        update={"allowed_quantitative_claims": ("The input uses 12 sensors.",)}
+    )
+
+    assert "QUANTIFICATION_NOT_ALLOWED" not in validate_report_ir(
+        report, context=context
+    ).error_codes
+
+
+@pytest.mark.parametrize(
+    ("text", "expected_token"),
+    (
+        ("The latency is 1e3 ms.", "1e3 ms"),
+        ("The area is 12m².", "12m²"),
+        ("The value is 12kg·m/s².", "12kg·m/s²"),
+        ("The multiplier is 12×3.", "12x3"),
+        ("The width is ½ inch.", "1/2 inch"),
+        ("The temperature is −12 °C.", "-12 °c"),
+        ("The latency is .5 ms.", "0.5 ms"),
+        ("The width is 1½ inch.", "1 1/2 inch"),
+        ("The mass is 1,000,000 kg.", "1,000,000 kg"),
+        ("The width is 1 1/2 inch.", "1 1/2 inch"),
+        ("The mass is 1.000.000 kg.", "1.000.000 kg"),
+    ),
+)
+def test_quantitative_tokens_preserve_complete_values_units_and_signs(
+    text: str,
+    expected_token: str,
+) -> None:
+    assert quantitative_tokens(text) == (expected_token,)
+
+
+@pytest.mark.parametrize(
+    "unsupported_quantity",
+    (
+        "1e3 ms",
+        "12m²",
+        "12kg·m/s²",
+        "12×3",
+        "½ inch",
+        "−12 °C",
+        ".5 ms",
+        "1½ inch",
+        "1,000,000 kg",
+        "1 1/2 inch",
+        "1.000.000 kg",
+    ),
+)
+def test_complete_unsupported_quantities_cannot_evade_report_validation(
+    unsupported_quantity: str,
+) -> None:
+    report = _report().model_copy(
+        update={
+            "technical_solution": _report().technical_solution.model_copy(
+                update={
+                    "paragraphs": (f"The unsupported value is {unsupported_quantity}.",)
+                }
+            )
+        }
+    )
+
+    assert "QUANTIFICATION_NOT_ALLOWED" in validate_report_ir(
+        report, context=_context()
     ).error_codes
 
 

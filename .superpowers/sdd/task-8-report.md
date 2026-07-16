@@ -14,11 +14,11 @@ DONE
 - Added `generate_section(section_id, context, prompt_registry, model_client)` for executive summary, background/goals, technical solution, outcomes, and conclusion. It normalizes Pydantic inputs, invokes a structured model client, enforces static schema-required fields and undeclared-field closure, and returns the exact typed section model.
 - Added dual-strategy background generation: a frozen `WritingStrategySelection` is split into the exact eight-field `background_goal` and `goal_presentation` mappings. Direct context fields are also validated as actual `WritingStrategy` objects before prompt/model invocation.
 - Added English word counting for contractions and hyphenated compounds, section bodies, the visible team table, and complete reports. Section headings, document titles, and provenance-only fact IDs are excluded from the allocated body count.
-- Enforced the prompt contract's exact inclusive five-percent word tolerance using `ceil(target * 0.95)` and `floor(target * 1.05)`.
+- Enforced the prompt contract's exact inclusive five-percent word tolerance using integer-only ceiling/floor arithmetic.
 - Added deterministic validation reports and stable sorted/deduplicated error codes for table/numbering strategy violations, word-budget violations, organization changes, dates/timelines, Chinese text, prohibited source artifacts, invalid fact IDs, and unsupported quantitative tokens.
 - Enforced frozen table and numbering modes without resolving, rerandomizing, or changing the selected strategy. Numbering detection covers structured items plus common numbered/lettered forms at the start of any line.
 - Added exact organization locking through structural equality and conservative visible-text checks. Exact punctuation and possessives are accepted; short names such as `IBM Research` remain locked; strong explicit additions such as `Acme Corporation` are rejected; ordinary technical phrases such as `Control Systems`, `Validation Group`, and `Laboratory Systems` are not treated as organizations.
-- Added contextual date detection that catches years, numeric dates, temporal month use, quarters, durations, and phase/timeline forms while avoiding the tested `May controller`, `June valve`, `spring mechanism`, and technical `Q1` false positives.
+- Added contextual date detection that catches years, numeric dates, standalone quarters, durations, schedules, recurrence, relative-time language, updates, seasons in temporal context, and phase/timeline forms while avoiding the tested `May controller`, `June valve`, and `spring mechanism` false positives.
 - Expanded Chinese detection across BMP ideographs, compatibility ideographs, ideographic zero, and supplementary CJK extension planes.
 - Bounded fact usage with frozen allowed fact IDs and exact normalized quantitative-token equality. A value such as `20 percent` is not authorized by an allowed `120 percent` claim.
 - Added targeted repair with exactly six model-visible inputs: failing section, supplied schema, allowed fact IDs, frozen strategy, word target, and validation errors. The model never receives unrelated frozen hashes or broader report state.
@@ -152,7 +152,7 @@ Result: exit code 0 with no whitespace errors.
 ### Date and Chinese false-positive risks
 
 - Bare month words are not rejected universally. Month detection requires temporal context or a day/year, preventing common component/name false positives such as `May controller` and `June valve`.
-- Bare `Q1` is not treated as a quarter; an explicit quarter/year context is required.
+- Standalone `Q1` through `Q4` are rejected as forbidden quarter references.
 - `spring mechanism` is not treated as a season/timeline reference.
 - CJK detection is intentionally character-range based and does not reject Latin accents in names. It covers common and supplementary Chinese ideographs plus ideographic zero.
 - Remaining date-language ambiguity is handled conservatively: temporal prepositions such as `in June` are rejected because the global policy forbids month-only dates.
@@ -181,6 +181,7 @@ Result: exit code 0 with no whitespace errors.
 - `project_report/report/word_count.py`
 - `project_report/report/validate.py`
 - `project_report/report/repair.py`
+- `project_report/report/json_schema.py`
 - `project_report/prompts/composer.py`
 - `project_report/prompts/__init__.py`
 - `project_report/team/build.py`
@@ -200,3 +201,76 @@ Result: exit code 0 with no whitespace errors.
 - Exact organization enforcement is necessarily conservative without a general named-entity model. Structural organization fields are locked exactly; visible text detects same-prefix renames and strong explicit legal-entity additions while deliberately avoiding broad suffix heuristics that caused technical false positives.
 - The restricted repair contract cannot verify report-level errors whose necessary frozen context is intentionally excluded. Those codes fail closed before model invocation and must be repaired by a higher-level operation that can supply an authorized validator context.
 - No Task 9+ style selection, Typst rendering, page layout, PDF generation, or end-to-end orchestration was added.
+
+## Controller review hardening after `ed99214`
+
+### Reopened status
+
+The controller-side review reopened Task 8 after the initial commit. Every requested finding was handled with an isolated failing regression before its production change. No Task 9 work was started.
+
+### Additional RED/GREEN evidence
+
+The reopened TDD cycles covered these controller findings and subsequent exact reviewer probes:
+
+1. Full supplied-schema conformance:
+   - RED: generation accepted `document_title: null`; repair accepted nested `minLength` violations; runtime executive summaries accepted a missing/null title.
+   - GREEN: `ExecutiveSummarySection.document_title` is required and nonempty; a stdlib recursive Draft-2020 validator now handles the project's assertion/applicator subset, prevalidates the complete schema graph including unused definitions/branches, supports boolean schemas, enforces `$ref` siblings and composition, and fails closed on unsupported or malformed keywords.
+2. English-only visible text:
+   - RED: Cyrillic, Hangul, kana, Arabic, and supplementary scripts were accepted.
+   - GREEN: non-Latin writing scripts produce deterministic `NON_ENGLISH_SCRIPT_FORBIDDEN`; normal Latin accents, punctuation, symbols, degree notation, and the micro sign remain allowed; Chinese ideographs retain `CHINESE_FORBIDDEN` coverage.
+3. No-time policy:
+   - RED: standalone quarters, relative terms, updates, schedules, phase labels, chronology, seasons, numeric/spelled durations, frequency terms, future language, intervening-word phases, and immediate-time wording were accepted; unchanged repair outputs could pass.
+   - GREEN: all controller/reviewer probes produce `DATE_FORBIDDEN`, including `Q1`, `tomorrow`, `currently`, `next/prior/first implementation phase`, `Phase A`, `later`, `updated/updates`, `then/in sequence/sequentially`, schedules, temporal seasons, `6-month`, `six-month`, `thirteen months`, `half a year`, `weekly/biweekly`, `soon/now/immediately`, and future language. Repair reruns the authoritative section validator.
+4. Source artifacts:
+   - RED: prohibited source fields were not automatically derived; normalized case/punctuation variants and broader author/study/conference/caption/figure/formula language escaped.
+   - GREEN: all `TechnicalFacts.prohibited` fields are flattened automatically and matched with case-insensitive NFKC/token normalization; strengthened category patterns cover the requested attribution, citation, publication, formula, figure/table, and caption forms. Applicable repair checks rerun locally; report-level fragment errors remain fail-closed when their forbidden context is unavailable under the six-key repair contract.
+5. Organization lock:
+   - RED: institutes, labs, agencies, foundations, associations, plural entities, same-prefix extensions, acronym entities, possessive/appositive forms, and longer primary-name extensions escaped; broad suffix rules also rejected technical laboratory phrases.
+   - GREEN: organization checking uses exact structural equality plus explicit same-prefix extension checks, curated singular/plural legal-entity forms, contextual acronym extraction, exact punctuation/possessive normalization, and a bounded technical-laboratory descriptor exception. Controller/reviewer positives such as `Eastlake Research Institute`, `Acme Labs`, `Regional Energy Agencies`, `The Open Science Foundation, ...`, `NASA’s ...`, `NASA, ...`, and `Northbridge Systems Europe` are rejected, while `Control Systems`, `Validation Group`, `Laboratory Systems`, and article/proper-name `Validation Laboratory` appositives remain accepted as technical phrases.
+6. Quantitative boundaries:
+   - RED: attached units/multipliers, scientific notation, exponent/compound units, vulgar/mixed fractions, Unicode signs, leading decimals, and repeated thousands groups were omitted, truncated, or split.
+   - GREEN: one canonical whole-quantity scanner preserves complete value, sign, multiplier, fraction, grouping, and unit semantics. Covered forms include `12x`, `12ms`, `1e3 ms`, `12m²`, `12kg·m/s²`, `12×3`, `½ inch`, `−12 °C`, `.5 ms`, `1½ inch`, `1 1/2 inch`, `1,000,000 kg`, and `1.000.000 kg`. Allowlisting compares complete canonical tokens only.
+7. Frozen-hash isolation:
+   - RED: mutation during payload construction or response parsing could escape the original guard, and side-effectful snapshot mappings could mutate the baseline.
+   - GREEN: snapshot acquisition fails closed unless given a plain dict or immutable mapping proxy, verifies stable double acquisition, and the `finally` guard spans payload creation, registry lookup, prompt composition, invocation, parsing, validation, return, and exception paths.
+8. Exact word tolerance:
+   - RED: float arithmetic lost precision for large targets.
+   - GREEN: bounds use `(target * 95 + 99) // 100` and `target * 105 // 100`, preserving exact inclusive five-percent behavior at arbitrary integer sizes.
+
+### Final controller-focused verification
+
+```text
+python -m pytest tests/unit/test_report_ir.py tests/integration/test_section_generation.py tests/integration/test_section_repair.py -v
+```
+
+Result:
+
+```text
+160 passed in 1.11s
+```
+
+### Final full-suite verification
+
+```text
+python -m pytest
+664 passed in 42.57s
+```
+
+### Final static and closure verification
+
+```text
+python -m compileall -q project_report tests
+git diff --check
+```
+
+Both commands exited 0. An explicit closure script confirmed exact static/runtime field equality for all five section schemas, recursively validated representative payloads, and reconfirmed `additionalProperties: false` for `ReportIR`, `TeamComposition`, and `TeamMember`.
+
+### Final independent re-review
+
+The final read-only re-review approved the stable snapshot with no remaining Critical or Important findings. It independently verified the last phase/immediacy, organization appositive/technical-laboratory, spaced mixed-fraction, locale-grouped quantity, recursive schema-prevalidation, boolean-schema, and previously approved controller behaviors.
+
+### Final concerns
+
+- The in-repository JSON Schema validator deliberately implements and prevalidates a documented Draft-2020 assertion/applicator subset sufficient for project schemas and supplied repair schemas. Unknown keywords fail closed instead of being silently ignored; no undeclared third-party dependency was added.
+- Organization extraction remains a bounded deterministic entity contract rather than general-purpose NLP. Its exact allowlist, explicit entity forms, acronym context, and technical-laboratory exception are regression-covered for the controller's positive and negative cases.
+- The restricted repair API still cannot verify report-level context that is intentionally absent from its exact six-key payload. Such errors are rejected before model invocation rather than falsely marked repaired.

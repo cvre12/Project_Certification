@@ -1,5 +1,6 @@
 import hashlib
 import json
+from collections.abc import Iterator, Mapping
 
 import pytest
 
@@ -189,6 +190,44 @@ def test_repair_rejects_replacement_that_still_fails_validation() -> None:
         )
 
 
+def test_repair_date_error_rejects_unchanged_relative_timeline_language() -> None:
+    section = _section().model_copy(
+        update={"paragraphs": ("The next phase expands validation.",)}
+    )
+
+    with pytest.raises(SectionRepairValidationError, match="DATE_FORBIDDEN"):
+        repair_section(
+            failing_section=section,
+            schema=TechnicalSolutionSection.model_json_schema(),
+            allowed_fact_ids=("fact-001",),
+            frozen_strategy=_strategy(),
+            word_target=7,
+            validation_errors=("DATE_FORBIDDEN",),
+            model_client=RepairClient(section.model_dump(mode="json")),
+            unrelated_frozen_hashes={"request": "a" * 64},
+        )
+
+
+def test_repair_reruns_applicable_source_attribution_checks() -> None:
+    section = _section().model_copy(
+        update={"paragraphs": ("This study reports bounded validation.",)}
+    )
+
+    with pytest.raises(
+        SectionRepairValidationError, match="SOURCE_ATTRIBUTION_FORBIDDEN"
+    ):
+        repair_section(
+            failing_section=section,
+            schema=TechnicalSolutionSection.model_json_schema(),
+            allowed_fact_ids=("fact-001",),
+            frozen_strategy=_strategy(),
+            word_target=7,
+            validation_errors=("SOURCE_ATTRIBUTION_FORBIDDEN",),
+            model_client=RepairClient(section.model_dump(mode="json")),
+            unrelated_frozen_hashes={"request": "a" * 64},
+        )
+
+
 class MutatingMapping(dict[str, object]):
     def __init__(self, payload: dict[str, object], mutate) -> None:
         super().__init__(payload)
@@ -218,6 +257,73 @@ def test_frozen_hash_guard_covers_response_parsing_and_validation() -> None:
         )
 
 
+class ExplodingFactIds:
+    def __init__(self, mutate) -> None:
+        self._mutate = mutate
+
+    def __iter__(self):
+        self._mutate()
+        raise RuntimeError("payload construction failed")
+
+    def __len__(self) -> int:
+        return 1
+
+    def __contains__(self, value: object) -> bool:
+        return False
+
+
+def test_frozen_hash_guard_covers_payload_building_exception_paths() -> None:
+    hashes = {"request": "a" * 64, "team": "b" * 64}
+
+    with pytest.raises(FrozenArtifactChangedError, match="team"):
+        repair_section(
+            failing_section=_section(),
+            schema=TechnicalSolutionSection.model_json_schema(),
+            allowed_fact_ids=ExplodingFactIds(
+                lambda: hashes.__setitem__("team", "c" * 64)
+            ),
+            frozen_strategy=_strategy(),
+            word_target=7,
+            validation_errors=("DATE_FORBIDDEN",),
+            model_client=RepairClient(_valid_response()),
+            unrelated_frozen_hashes=hashes,
+        )
+
+
+class SnapshotMutatingHashes(Mapping[str, str]):
+    def __init__(self) -> None:
+        self.values = {"request": "a" * 64, "team": "b" * 64}
+
+    def __getitem__(self, key: str) -> str:
+        return self.values[key]
+
+    def __iter__(self) -> Iterator[str]:
+        self.values["team"] = "c" * 64
+        return iter(self.values)
+
+    def __len__(self) -> int:
+        return len(self.values)
+
+
+def test_frozen_hash_guard_fails_closed_for_side_effectful_snapshot_mappings() -> None:
+    hashes = SnapshotMutatingHashes()
+    client = RepairClient(_valid_response())
+
+    with pytest.raises(FrozenArtifactChangedError, match="snapshot"):
+        repair_section(
+            failing_section=_section(),
+            schema=TechnicalSolutionSection.model_json_schema(),
+            allowed_fact_ids=("fact-001",),
+            frozen_strategy=_strategy(),
+            word_target=7,
+            validation_errors=("DATE_FORBIDDEN",),
+            model_client=client,
+            unrelated_frozen_hashes=hashes,
+        )
+
+    assert client.prompts == []
+
+
 def test_repair_prompt_specs_are_versioned_in_an_immutable_registry() -> None:
     assert set(REPAIR_PROMPT_REGISTRY) == {
         "BackgroundGoalsSection",
@@ -227,6 +333,23 @@ def test_repair_prompt_specs_are_versioned_in_an_immutable_registry() -> None:
         "TechnicalSolutionSection",
     }
     assert all(spec.prompt_id.startswith("report.repair.") for spec in REPAIR_PROMPT_REGISTRY.values())
+
+
+def test_repair_enforces_full_supplied_nested_json_schema() -> None:
+    schema = TechnicalSolutionSection.model_json_schema()
+    schema["properties"]["paragraphs"]["items"]["minLength"] = 80
+
+    with pytest.raises(ValueError, match="paragraphs"):
+        repair_section(
+            failing_section=_section(),
+            schema=schema,
+            allowed_fact_ids=("fact-001",),
+            frozen_strategy=_strategy(),
+            word_target=7,
+            validation_errors=("DATE_FORBIDDEN",),
+            model_client=RepairClient(_valid_response()),
+            unrelated_frozen_hashes={"request": "a" * 64},
+        )
 
 
 def test_repair_rejects_unresolved_quantification_error() -> None:
