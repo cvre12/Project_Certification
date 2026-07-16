@@ -303,6 +303,46 @@ def test_repair_accepts_section_local_language_error_codes(
     assert replacement.paragraphs == ("The validation boundary remains explicit.",)
 
 
+def test_repair_accepts_the_section_local_personal_pronoun_error_code() -> None:
+    section = _section().model_copy(
+        update={"paragraphs": ("We validate the controller.",)}
+    )
+
+    replacement = repair_section(
+        failing_section=section,
+        schema=TechnicalSolutionSection.model_json_schema(),
+        allowed_fact_ids=("fact-001",),
+        frozen_strategy=_strategy(),
+        word_target=7,
+        validation_errors=("PERSONAL_PRONOUN_FORBIDDEN",),
+        model_client=RepairClient(_valid_response()),
+        unrelated_frozen_hashes={"request": "a" * 64},
+    )
+
+    assert replacement.paragraphs == ("The validation boundary remains explicit.",)
+
+
+def test_repair_rejects_an_unchanged_personal_pronoun_violation() -> None:
+    section = _section().model_copy(
+        update={"paragraphs": ("We validate the controller boundary.",)}
+    )
+
+    with pytest.raises(
+        SectionRepairValidationError,
+        match="PERSONAL_PRONOUN_FORBIDDEN",
+    ):
+        repair_section(
+            failing_section=section,
+            schema=TechnicalSolutionSection.model_json_schema(),
+            allowed_fact_ids=("fact-001",),
+            frozen_strategy=_strategy(),
+            word_target=7,
+            validation_errors=("PERSONAL_PRONOUN_FORBIDDEN",),
+            model_client=RepairClient(section.model_dump(mode="json")),
+            unrelated_frozen_hashes={"request": "a" * 64},
+        )
+
+
 class MutatingMapping(dict[str, object]):
     def __init__(self, payload: dict[str, object], mutate) -> None:
         super().__init__(payload)

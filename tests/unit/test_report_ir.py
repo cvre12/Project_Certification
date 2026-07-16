@@ -4,7 +4,12 @@ import pytest
 from pydantic import ValidationError
 
 from project_report.models.input import ReportRequest, WordBudget
-from project_report.paper.models import ProhibitedPaperMetadata, TechnicalFacts
+from project_report.nlp.entities import DetectedEntity, EntityRecognizer
+from project_report.paper.models import (
+    ProhibitedPaperMetadata,
+    TechnicalFact,
+    TechnicalFacts,
+)
 from project_report.report.models import (
     BackgroundGoalsSection,
     ConclusionSection,
@@ -17,7 +22,7 @@ from project_report.report.models import (
 from project_report.report.validate import (
     ReportValidationContext,
     quantitative_tokens,
-    validate_report_ir,
+    validate_report_ir as _validate_report_ir_impl,
     validate_section,
     validate_visible_text,
     word_target_bounds,
@@ -33,6 +38,67 @@ from project_report.writing_strategy.models import (
     WritingStrategy,
     WritingStrategySelection,
 )
+
+
+_KNOWN_EXTERNAL_ORGANIZATIONS = (
+    "Eastlake Research Institutes",
+    "Eastlake Research Institute",
+    "Regional Energy Agencies",
+    "Regional Energy Agency",
+    "Northbridge Systems Europe",
+    "Open Science Foundation",
+    "Grid Safety Association",
+    "Acme Corporation",
+    "IBM Research",
+    "Google Cloud",
+    "Northbridge Labs",
+    "Acme Labs",
+    "UNESCO",
+    "Google",
+    "NASA",
+    "Acme",
+)
+
+
+class FakeEntityRecognizer:
+    def __init__(
+        self,
+        entities: tuple[tuple[str, str], ...] = (),
+    ) -> None:
+        self._entities = entities
+
+    def recognize(self, text: str) -> tuple[DetectedEntity, ...]:
+        entities: list[DetectedEntity] = []
+        for entity_text, label in self._entities:
+            start = text.find(entity_text)
+            if start >= 0:
+                entities.append(
+                    DetectedEntity(
+                        text=entity_text,
+                        label=label,
+                        start=start,
+                        end=start + len(entity_text),
+                    )
+                )
+        return tuple(entities)
+
+
+def _default_entity_recognizer() -> EntityRecognizer:
+    return FakeEntityRecognizer(
+        tuple((organization, "ORG") for organization in _KNOWN_EXTERNAL_ORGANIZATIONS)
+    )
+
+
+def validate_report_ir(
+    report: ReportIR,
+    context: ReportValidationContext,
+    entity_recognizer: EntityRecognizer | None = None,
+):
+    return _validate_report_ir_impl(
+        report,
+        context=context,
+        entity_recognizer=entity_recognizer or _default_entity_recognizer(),
+    )
 
 
 def _strategy(
@@ -346,6 +412,11 @@ def test_company_name_must_match_exactly() -> None:
     assert "ORGANIZATION_NAME_CHANGED" in result.error_codes
 
 
+def test_report_validation_requires_an_injected_entity_recognizer() -> None:
+    with pytest.raises(TypeError, match="entity_recognizer"):
+        _validate_report_ir_impl(_report(), context=_context())  # type: ignore[call-arg]
+
+
 def test_company_name_variant_in_visible_text_is_rejected_even_when_team_is_exact() -> None:
     report = _report().model_copy(
         update={
@@ -517,6 +588,22 @@ def test_generated_structural_fields_cannot_authorize_organizations(
     ).error_codes
 
 
+def test_generated_team_role_cannot_authorize_an_organization() -> None:
+    member = _team().members[0].model_copy(update={"role": "Google"})
+    report = _report().model_copy(
+        update={
+            "team": _team().model_copy(update={"members": (member,)}),
+            "outcomes": _report().outcomes.model_copy(
+                update={"paragraphs": ("Google supports the method.",)}
+            ),
+        }
+    )
+
+    assert "ORGANIZATION_NAME_CHANGED" in validate_report_ir(
+        report, context=_context()
+    ).error_codes
+
+
 @pytest.mark.parametrize(
     "additional_entity",
     (
@@ -629,10 +716,173 @@ def test_organization_detection_avoids_technical_suffix_false_positives(
     ).error_codes
 
 
+@pytest.mark.parametrize(
+    "additional_entity",
+    (
+        "Google wrote the report.",
+        "Google can advise the team.",
+        "The system chose Google Cloud.",
+    ),
+)
+def test_organization_detection_is_independent_of_adjacent_verb_shape(
+    additional_entity: str,
+) -> None:
+    report = _report().model_copy(
+        update={
+            "outcomes": _report().outcomes.model_copy(
+                update={"paragraphs": (additional_entity,)}
+            )
+        }
+    )
+
+    assert "ORGANIZATION_NAME_CHANGED" in validate_report_ir(
+        report,
+        context=_context(),
+        entity_recognizer=FakeEntityRecognizer(
+            entities=(("Google Cloud", "PRODUCT"), ("Google", "ORG"))
+        ),
+    ).error_codes
+
+
+@pytest.mark.parametrize(
+    "technical_text",
+    (
+        "Finite Element Analysis supports validation.",
+        "Predictive Maintenance improves reliability.",
+        "Adaptive Control Module supports validation.",
+        "Green fields support validation.",
+        "May flowers bloom freely.",
+    ),
+)
+def test_organization_detection_allows_semantic_technical_and_ordinary_phrases(
+    technical_text: str,
+) -> None:
+    report = _report().model_copy(
+        update={
+            "technical_solution": _report().technical_solution.model_copy(
+                update={"paragraphs": (technical_text,)}
+            )
+        }
+    )
+
+    assert "ORGANIZATION_NAME_CHANGED" not in validate_report_ir(
+        report, context=_context()
+    ).error_codes
+
+
+def test_frozen_technical_fact_can_authorize_a_title_case_technical_entity() -> None:
+    report = _report().model_copy(
+        update={
+            "technical_solution": _report().technical_solution.model_copy(
+                update={
+                    "paragraphs": ("Spectral Boundary Mapper supports inference.",)
+                }
+            )
+        }
+    )
+    technical_facts = _technical_facts_with_prohibited().model_copy(
+        update={
+            "facts": (
+                TechnicalFact(
+                    fact_id="fact-spectral-mapper",
+                    category="system_components",
+                    statement="The Spectral Boundary Mapper isolates validation signals.",
+                    source_pages=(1,),
+                    confidence=1.0,
+                    allowed_for_report=True,
+                ),
+            )
+        }
+    )
+
+    assert "ORGANIZATION_NAME_CHANGED" not in validate_report_ir(
+        report,
+        context=_context().model_copy(
+            update={
+                "technical_facts": technical_facts,
+                "allowed_technical_terms": ("Spectral Boundary Mapper",),
+            }
+        ),
+        entity_recognizer=FakeEntityRecognizer(
+            entities=(("Spectral Boundary Mapper", "PRODUCT"),)
+        ),
+    ).error_codes
+
+
+def test_recognized_primary_organization_and_team_person_remain_authorized() -> None:
+    recognizer = FakeEntityRecognizer(
+        entities=(
+            ("Northbridge Systems", "ORG"),
+            ("Iris Vale", "PERSON"),
+        )
+    )
+
+    assert "ORGANIZATION_NAME_CHANGED" not in validate_report_ir(
+        _report(),
+        context=_context(),
+        entity_recognizer=recognizer,
+    ).error_codes
+
+
+def test_recognized_product_requires_an_exact_frozen_technical_term() -> None:
+    base = _report()
+    report = base.model_copy(
+        update={
+            "technical_solution": base.technical_solution.model_copy(
+                update={"paragraphs": ("Boundary Mapper supports inference.",)}
+            )
+        }
+    )
+    recognizer = FakeEntityRecognizer(
+        entities=(("Boundary Mapper", "PRODUCT"),)
+    )
+
+    assert "ORGANIZATION_NAME_CHANGED" in validate_report_ir(
+        report,
+        context=_context().model_copy(
+            update={"allowed_technical_terms": ("Spectral Boundary Mapper",)}
+        ),
+        entity_recognizer=recognizer,
+    ).error_codes
+
+
 def test_report_rejects_dates_and_chinese() -> None:
     result = validate_visible_text("Updated in June 2025. 项目完成。")
 
     assert {"DATE_FORBIDDEN", "CHINESE_FORBIDDEN"} <= set(result.error_codes)
+
+
+@pytest.mark.parametrize(
+    "text",
+    (
+        "We validate the controller.",
+        "You can inspect the result.",
+        "They verify the boundary.",
+        "Her role covers validation.",
+    ),
+)
+def test_visible_text_rejects_personal_pronouns(text: str) -> None:
+    assert "PERSONAL_PRONOUN_FORBIDDEN" in validate_visible_text(text).error_codes
+
+
+@pytest.mark.parametrize(
+    "text",
+    (
+        "The controller validates it.",
+        "This architecture isolates the boundary.",
+        "The method, which uses bounded checks, remains stable.",
+    ),
+)
+def test_visible_text_allows_impersonal_references(text: str) -> None:
+    assert "PERSONAL_PRONOUN_FORBIDDEN" not in validate_visible_text(text).error_codes
+
+
+def test_visible_text_rejects_an_unsupported_selected_language() -> None:
+    with pytest.raises(ValueError, match="English"):
+        validate_visible_text(
+            "The controller remains bounded.",
+            output_language="French",
+        )
 
 
 @pytest.mark.parametrize("character", ("𠀀", "〇"))
@@ -730,6 +980,41 @@ def test_visible_text_allows_uppercase_technical_abbreviations() -> None:
     assert "NON_ENGLISH_TEXT_FORBIDDEN" not in result.error_codes
 
 
+@pytest.mark.parametrize(
+    "foreign_field",
+    (
+        "PROJET TECHNIQUE",
+        "VALIDACION TECNICA",
+        "Die casting mejora validación.",
+        "Machine Learning proyecto técnico.",
+    ),
+)
+def test_language_shortcuts_cannot_authorize_a_whole_foreign_field(
+    foreign_field: str,
+) -> None:
+    assert "NON_ENGLISH_TEXT_FORBIDDEN" in validate_visible_text(
+        foreign_field
+    ).error_codes
+
+
+@pytest.mark.parametrize(
+    "technical_english",
+    (
+        "Neural Networks support inference.",
+        "Finite Element Analysis supports validation.",
+        "Predictive Maintenance improves reliability.",
+        "Adaptive Control Module supports validation.",
+        "Die casting improves validation reliability.",
+    ),
+)
+def test_language_validation_allows_unlisted_english_technical_prose(
+    technical_english: str,
+) -> None:
+    assert "NON_ENGLISH_TEXT_FORBIDDEN" not in validate_visible_text(
+        technical_english
+    ).error_codes
+
+
 def test_report_language_validation_is_field_local() -> None:
     report = _report().model_copy(
         update={
@@ -814,6 +1099,27 @@ def test_date_detection_avoids_common_technical_false_positives(
     ordinary_text: str,
 ) -> None:
     assert "DATE_FORBIDDEN" not in validate_visible_text(ordinary_text).error_codes
+
+
+@pytest.mark.parametrize(
+    "ordinary_will",
+    (
+        "Personal will shapes behavior.",
+        "A valid will supports distribution.",
+        "Human will supports autonomous choice.",
+        "Will Smith supports validation.",
+    ),
+)
+def test_future_modal_detection_allows_noun_and_name_will(
+    ordinary_will: str,
+) -> None:
+    assert "DATE_FORBIDDEN" not in validate_visible_text(ordinary_will).error_codes
+
+
+def test_future_modal_detection_rejects_shall() -> None:
+    assert "DATE_FORBIDDEN" in validate_visible_text(
+        "The system shall support validation."
+    ).error_codes
 
 
 @pytest.mark.parametrize(
@@ -1103,9 +1409,81 @@ def test_author_surname_detection_uses_attribution_structure(
     ).error_codes
 
 
+@pytest.mark.parametrize(
+    "author_reference",
+    (
+        "Green wrote the method.",
+        "Green found the result.",
+        "Green said the method works.",
+        "Green's study reports the result.",
+        "Green and colleagues report the result.",
+    ),
+)
+def test_author_surname_detection_covers_irregular_and_citation_structures(
+    author_reference: str,
+) -> None:
+    report = _report().model_copy(
+        update={
+            "conclusion": _report().conclusion.model_copy(
+                update={"paragraphs": (author_reference,)}
+            )
+        }
+    )
+    technical_facts = _technical_facts_with_prohibited().model_copy(
+        update={
+            "prohibited": _technical_facts_with_prohibited().prohibited.model_copy(
+                update={"authors": ("Ada Green",)}
+            )
+        }
+    )
+
+    assert "PROHIBITED_SOURCE_CONTENT" in validate_report_ir(
+        report,
+        context=_context().model_copy(update={"technical_facts": technical_facts}),
+    ).error_codes
+
+
+@pytest.mark.parametrize(
+    ("author", "ordinary_text"),
+    (
+        ("Ada Green", "Green fields support validation."),
+        ("Ada May", "May flowers bloom freely."),
+    ),
+)
+def test_author_surname_detection_allows_ordinary_title_case_phrases(
+    author: str,
+    ordinary_text: str,
+) -> None:
+    report = _report().model_copy(
+        update={
+            "conclusion": _report().conclusion.model_copy(
+                update={"paragraphs": (ordinary_text,)}
+            )
+        }
+    )
+    technical_facts = _technical_facts_with_prohibited().model_copy(
+        update={
+            "prohibited": _technical_facts_with_prohibited().prohibited.model_copy(
+                update={"authors": (author,)}
+            )
+        }
+    )
+
+    assert "PROHIBITED_SOURCE_CONTENT" not in validate_report_ir(
+        report,
+        context=_context().model_copy(update={"technical_facts": technical_facts}),
+    ).error_codes
+
+
 def test_visible_text_allows_abstract_technical_interface() -> None:
     assert "PUBLICATION_METADATA_FORBIDDEN" not in validate_visible_text(
         "The abstract interface isolates implementation details."
+    ).error_codes
+
+
+def test_visible_text_allows_abstract_technical_class() -> None:
+    assert "PUBLICATION_METADATA_FORBIDDEN" not in validate_visible_text(
+        "The abstract class supports extension."
     ).error_codes
 
 
@@ -1242,6 +1620,32 @@ def test_word_quantity_tokens_cover_inflections_and_distinct_cardinals(
     expected_tokens: tuple[str, ...],
 ) -> None:
     assert quantitative_tokens(text) == expected_tokens
+
+
+@pytest.mark.parametrize(
+    "idiomatic_text",
+    (
+        "The module doubles as a controller.",
+        "Think twice before selecting the channel.",
+    ),
+)
+def test_multiplier_idioms_do_not_create_quantitative_claims(
+    idiomatic_text: str,
+) -> None:
+    assert quantitative_tokens(idiomatic_text) == ()
+
+
+@pytest.mark.parametrize(
+    "claim_text",
+    (
+        "The method doubles throughput.",
+        "The measured output doubled.",
+        "The output is doubling.",
+        "The system runs twice.",
+    ),
+)
+def test_multiplier_claims_remain_quantitative(claim_text: str) -> None:
+    assert quantitative_tokens(claim_text) == ("2x",)
 
 
 def test_distinct_word_cardinals_do_not_inherit_combined_quantity_authorization() -> None:

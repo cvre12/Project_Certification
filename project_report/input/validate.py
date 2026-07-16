@@ -67,6 +67,7 @@ def validate_request(
         team_position=team_position,
         total_words=total_words,
         pdf_path=pdf_path,
+        output_language="English",
     )
 
 

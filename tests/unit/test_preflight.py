@@ -194,3 +194,24 @@ def test_dependency_gate_rejects_each_unsupported_runtime_distribution(
         and issue["reason"] == "unsupported_version"
         for issue in issues
     )
+
+
+def test_dependency_gate_skips_pep508_direct_url_entries_without_crashing(
+    tmp_path: Path,
+) -> None:
+    site_packages = tmp_path / "site-packages"
+    _install_fake_dependencies(site_packages)
+    environment = os.environ.copy()
+    environment["PYTHONPATH"] = str(site_packages)
+
+    result = subprocess.run(
+        [sys.executable, "-S", "scripts/check_runtime_dependencies.py"],
+        capture_output=True,
+        text=True,
+        check=False,
+        env=environment,
+    )
+
+    issues = json.loads(result.stdout)
+    assert "Traceback" not in result.stderr
+    assert all(issue["distribution"] != "en-core-web-sm" for issue in issues)

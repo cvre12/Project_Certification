@@ -2,6 +2,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 
+NLP_MODEL_NAME = "en_core_web_sm"
+NLP_MODEL_VERSION = "3.8.0"
+
+
 @dataclass(frozen=True, slots=True)
 class RuntimeConfig:
     skill_root: Path

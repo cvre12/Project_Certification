@@ -10,6 +10,7 @@ from langid.langid import LanguageIdentifier, model as LANGID_MODEL
 from pydantic import BaseModel, ConfigDict, Field, computed_field
 
 from project_report.models.input import ReportRequest, WordBudget
+from project_report.nlp.entities import EntityRecognizer
 from project_report.paper.models import TechnicalFacts
 from project_report.report.models import BaseSection, ReportIR, StructuredTable
 from project_report.report.word_count import count_section_words, count_team_words
@@ -74,6 +75,7 @@ class ReportValidationContext(BaseModel):
     strategies: WritingStrategySelection
     allowed_fact_ids: frozenset[str] = frozenset()
     allowed_quantitative_claims: tuple[str, ...] = ()
+    allowed_technical_terms: tuple[str, ...] = ()
     technical_facts: TechnicalFacts | None = None
     forbidden_source_fragments: tuple[str, ...] = ()
 
@@ -83,6 +85,85 @@ _CJK_PATTERN: Final[re.Pattern[str]] = re.compile(
     r"\U00020000-\U0002ffff\U00030000-\U000323af]"
 )
 _LATIN_WORD_PATTERN: Final[re.Pattern[str]] = re.compile(r"[^\W\d_]+", re.UNICODE)
+_PERSONAL_PRONOUN_PATTERN: Final[re.Pattern[str]] = re.compile(
+    r"\b(?:i|me|my|mine|myself|we|us|our|ours|ourselves|"
+    r"you|your|yours|yourself|yourselves|"
+    r"he|him|his|himself|she|her|hers|herself|"
+    r"they|them|their|theirs|themselves)\b",
+    re.IGNORECASE,
+)
+_TECHNICAL_ACRONYMS: Final[frozenset[str]] = frozenset(
+    {
+        "AI",
+        "API",
+        "CPU",
+        "CSS",
+        "CSV",
+        "DNS",
+        "FPGA",
+        "GPU",
+        "HTML",
+        "HTTP",
+        "HTTPS",
+        "HVAC",
+        "IR",
+        "JSON",
+        "KPI",
+        "LLM",
+        "ML",
+        "NLP",
+        "PDF",
+        "PLC",
+        "QA",
+        "RAM",
+        "ROM",
+        "SCADA",
+        "SDK",
+        "SLA",
+        "SSO",
+        "SQL",
+        "TCP",
+        "TLS",
+        "UI",
+        "URI",
+        "URL",
+        "UUID",
+        "UX",
+        "XML",
+    }
+)
+_TECHNICAL_ENTITY_HEADS: Final[frozenset[str]] = frozenset(
+    {
+        "algorithm",
+        "analysis",
+        "architecture",
+        "class",
+        "controller",
+        "engine",
+        "framework",
+        "inference",
+        "intelligence",
+        "interface",
+        "laboratory",
+        "laboratories",
+        "layer",
+        "learning",
+        "maintenance",
+        "mapper",
+        "method",
+        "model",
+        "module",
+        "network",
+        "networks",
+        "optimization",
+        "pipeline",
+        "platform",
+        "regression",
+        "system",
+        "systems",
+        "validation",
+    }
+)
 _ENGLISH_LANGUAGE_MARKERS: Final[frozenset[str]] = frozenset(
     {
         "a",
@@ -176,7 +257,6 @@ _TIMELINE_PATTERN: Final[re.Pattern[str]] = re.compile(
     r"(?:every|each|per|twice\s+per)\s+(?:day|week|month|quarter|year)|"
     r"every\s+other\s+(?:day|week|month|quarter|year)|"
     r"(?:on\s+)?alternate\s+(?:days?|weeks?|months?|quarters?|years?)|"
-    r"(?<!free\s)(?<!legal\s)will\s+[a-z]+|"
     r"(?:first|second|third|fourth|next|prior|previous|later|initial|final)"
     r"(?:\s+[a-z]+){0,3}\s+phase|"
     r"phase\s+(?:[A-Z]|\d+|one|two|three|four|next|prior|initial|final)|"
@@ -371,7 +451,8 @@ _SOURCE_ARTIFACT_PATTERNS: Final[tuple[tuple[str, re.Pattern[str]], ...]] = (
         re.compile(
             r"\b(?:doi\s*:|journal of|proceedings of|isbn\s*:|conference|"
             r"manuscript|preprint|thesis|dissertation|"
-            r"(?:the|this|an|paper)\s+abstract\s+[a-z]+(?:s|ed)\b|"
+            r"(?:the|this|an|paper)\s+abstract\s+"
+            r"[a-z]+(?:s|ed)\s+(?:a|an|the|that|this|these|those|how|whether)\b|"
             r"published\s+in|"
             r"volume\s+\d+\s*,?\s+issue\s+\d+|"
             r"vol\.?\s+\d+\s*,?\s+no\.?\s+\d+)\b",
@@ -410,10 +491,14 @@ _SOURCE_ARTIFACT_PATTERNS: Final[tuple[tuple[str, re.Pattern[str]], ...]] = (
 
 def validate_visible_text(
     text: str,
+    *,
     language_exemptions: Iterable[str] = (),
+    output_language: str = "English",
 ) -> ValidationReport:
     """Validate English visible text against global non-negotiable boundaries."""
 
+    if output_language != "English":
+        raise ValueError("output_language must be the frozen value 'English'")
     issues: list[ValidationIssue] = []
     language_text = _remove_language_exemptions(text, language_exemptions)
     if _CJK_PATTERN.search(language_text):
@@ -437,7 +522,14 @@ def validate_visible_text(
                 message="Visible report text must be English only.",
             )
         )
-    if any(
+    if validate_personal_pronouns(text):
+        issues.append(
+            ValidationIssue(
+                code="PERSONAL_PRONOUN_FORBIDDEN",
+                message="Visible report text must use an impersonal technical voice.",
+            )
+        )
+    if _contains_future_modal(text) or any(
         pattern.search(text)
         for pattern in (
             _YEAR_PATTERN,
@@ -469,6 +561,45 @@ def validate_visible_text(
                 )
             )
     return ValidationReport(issues=_deduplicate_issues(issues))
+
+
+def _contains_future_modal(text: str) -> bool:
+    tokens = tuple(
+        match.group(0)
+        for match in re.finditer(r"\b[A-Za-z][A-Za-z'’-]*\b", text)
+    )
+    determiners = {
+        "a",
+        "an",
+        "her",
+        "his",
+        "my",
+        "our",
+        "that",
+        "the",
+        "their",
+        "this",
+        "your",
+    }
+    for index, token in enumerate(tokens):
+        modal = token.casefold()
+        if modal not in {"shall", "will"} or index + 1 >= len(tokens):
+            continue
+        next_token = tokens[index + 1]
+        if modal == "shall":
+            return True
+        if token == "Will" and next_token[:1].isupper():
+            continue
+        previous = tokens[index - 1].casefold() if index else ""
+        if previous in determiners:
+            continue
+        next_normalized = next_token.casefold()
+        if next_normalized == "not":
+            return True
+        if next_normalized.endswith(("ed", "ing", "s")):
+            continue
+        return True
+    return False
 
 
 def validate_section(
@@ -542,7 +673,7 @@ def validate_section(
 
     for issue in validate_visible_text(
         "\n".join(_iter_visible_values(section)),
-        language_exemptions,
+        language_exemptions=language_exemptions,
     ).issues:
         issues.append(issue.model_copy(update={"section_id": section_id}))
 
@@ -558,7 +689,9 @@ def validate_section(
 
 def validate_report_ir(
     report: ReportIR,
+    *,
     context: ReportValidationContext,
+    entity_recognizer: EntityRecognizer,
 ) -> ValidationReport:
     """Validate structure, frozen policies, facts, quantities, and visible content."""
 
@@ -583,12 +716,22 @@ def validate_report_ir(
     if _visible_organization_changed(
         visible_text,
         expected_org,
-        _visible_entity_allowlist(report, expected_org),
     ):
         issues.append(
             _issue(
                 "ORGANIZATION_NAME_CHANGED",
                 "Visible text renames or abbreviates the primary organization.",
+            )
+        )
+    if _contains_unauthorized_detected_entity(
+        report,
+        context=context,
+        entity_recognizer=entity_recognizer,
+    ):
+        issues.append(
+            _issue(
+                "ORGANIZATION_NAME_CHANGED",
+                "Visible text contains an entity outside the frozen authority.",
             )
         )
     if (
@@ -652,7 +795,13 @@ def validate_report_ir(
             )
         )
 
-    issues.extend(validate_visible_text(visible_text, language_exemptions).issues)
+    issues.extend(
+        validate_visible_text(
+            visible_text,
+            language_exemptions=language_exemptions,
+            output_language=context.request.output_language,
+        ).issues
+    )
     normalized_visible = _normalize_for_fragment_match(visible_text)
     for fragment in _prohibited_source_fragments(context):
         normalized_fragment = _normalize_for_fragment_match(fragment)
@@ -730,7 +879,7 @@ def _validate_unstrategized_section(
         issues.append(_issue("WORD_COUNT_HIGH", f"Section has {count} words; maximum is {upper}.", section_id))
     for issue in validate_visible_text(
         "\n".join(_iter_visible_values(section)),
-        language_exemptions,
+        language_exemptions=language_exemptions,
     ).issues:
         issues.append(issue.model_copy(update={"section_id": section_id}))
     return _deduplicate_issues(issues)
@@ -814,10 +963,16 @@ def _contains_prohibited_author_reference(
         if not surname:
             continue
         escaped = re.escape(surname)
+        predicate = r"(?:[a-z]+(?:s|ed)|found|said|wrote)"
+        object_marker = r"(?:a|an|the|that|this|these|those|how|whether)"
         pattern = re.compile(
-            rf"\b(?:{escaped}(?:\s+et\s+al\.?)?\s+[a-z]+(?:s|ed)\b|"
+            rf"\b(?:according\s+to\s+{escaped}\b|"
+            rf"{escaped}(?:\s+et\s+al\.?|\s+and\s+colleagues)\b|"
+            rf"{escaped}['’]s\s+(?:analysis|findings|paper|publication|"
+            rf"report|research|study|work)\b|"
+            rf"{escaped}\s+{predicate}\s+{object_marker}\b|"
             rf"according\s+to\s+{escaped}\b|"
-            rf"[a-z]+ed\s+by\s+{escaped}\b)",
+            rf"(?:[a-z]+ed|found|said|written)\s+by\s+{escaped}\b)",
             re.IGNORECASE,
         )
         if pattern.search(text):
@@ -879,7 +1034,8 @@ def _contains_non_english_latin_segment(text: str) -> bool:
         else " "
         for character in text
     )
-    normalized = unicodedata.normalize("NFKD", latin_text)
+    classifier_text = _mask_language_exempt_tokens(latin_text)
+    normalized = unicodedata.normalize("NFKD", classifier_text)
     without_marks = "".join(
         character
         for character in normalized
@@ -888,13 +1044,7 @@ def _contains_non_english_latin_segment(text: str) -> bool:
     raw_tokens = tuple(_LATIN_WORD_PATTERN.findall(without_marks))
     if not raw_tokens:
         return False
-    if re.fullmatch(r"[\sA-Z0-9._:/+\-]+", text):
-        return False
-    if re.search(r"\bdie\s+casting\b", text, re.IGNORECASE):
-        return False
-    if _is_technical_english_segment(text):
-        return False
-    language, confidence = _language_identifier().classify(latin_text)
+    language, confidence = _language_identifier().classify(classifier_text.casefold())
     minimum_confidence = 0.50 if len(raw_tokens) <= 3 else 0.85
     if language != "en" and confidence >= minimum_confidence:
         return True
@@ -908,21 +1058,28 @@ def _contains_non_english_latin_segment(text: str) -> bool:
     return False
 
 
-def _is_technical_english_segment(text: str) -> bool:
-    match = re.match(
-        r"\s*((?:[A-Z][A-Za-z-]*\s+){1,3}[A-Z][A-Za-z-]*)\s+(.+)",
+def _mask_language_exempt_tokens(text: str) -> str:
+    masked = list(text)
+
+    def mask_span(start: int, end: int) -> None:
+        masked[start:end] = " " * (end - start)
+
+    for match in re.finditer(r"\b[A-Za-z][A-Za-z0-9._:/+\-]*\d[A-Za-z0-9._:/+\-]*\b", text):
+        mask_span(*match.span())
+    for match in re.finditer(r"\b[A-Z]{2,20}\b", text):
+        if match.group(0) in _TECHNICAL_ACRONYMS:
+            mask_span(*match.span())
+    for match in re.finditer(
+        r"\b(?:[A-Z][A-Za-z-]*[ \t]+){1,4}[A-Z][A-Za-z-]*\b",
         text,
-    )
-    if match is None:
-        return False
-    candidate = _organization_tokens(match.group(1))
-    if not _is_known_technical_entity(candidate):
-        return False
-    remainder_tokens = _LATIN_WORD_PATTERN.findall(match.group(2))
-    if len(remainder_tokens) <= 3:
-        return True
-    language, confidence = _language_identifier().classify(match.group(2))
-    return language == "en" and confidence >= 0.85
+    ):
+        words = match.group(0).split()
+        if words[-1].casefold() in _TECHNICAL_ENTITY_HEADS:
+            mask_span(*match.span())
+    if re.search(r"\bdie[ \t]+casting\b", text, re.IGNORECASE):
+        for match in re.finditer(r"\bdie\b", text, re.IGNORECASE):
+            mask_span(*match.span())
+    return "".join(masked)
 
 
 @lru_cache(maxsize=1)
@@ -954,10 +1111,41 @@ def collect_visible_text(value: object) -> str:
     return "\n".join(_iter_visible_values(value))
 
 
+def validate_personal_pronouns(text: str) -> tuple[str, ...]:
+    """Return forbidden personal-pronoun tokens in source order."""
+
+    return tuple(match.group(0) for match in _PERSONAL_PRONOUN_PATTERN.finditer(text))
+
+
 def quantitative_tokens(text: str) -> tuple[str, ...]:
     """Return normalized quantitative tokens using the validator grammar."""
 
-    return tuple(_canonical_quantity(match) for match in _QUANTITY_PATTERN.finditer(text))
+    return tuple(
+        _canonical_quantity(match)
+        for match in _QUANTITY_PATTERN.finditer(text)
+        if not _is_non_quantitative_multiplier_idiom(text, match)
+    )
+
+
+def _is_non_quantitative_multiplier_idiom(
+    text: str,
+    match: re.Match[str],
+) -> bool:
+    multiplier = match.group("multiplier_word")
+    if multiplier is None:
+        return False
+    normalized = multiplier.casefold()
+    if normalized in {"double", "doubles"} and re.match(
+        r"\s+as\b",
+        text[match.end() :],
+        re.IGNORECASE,
+    ):
+        return True
+    if normalized == "twice":
+        prefix = text[: match.start()]
+        if re.search(r"\bthink\s*$", prefix, re.IGNORECASE):
+            return True
+    return False
 
 
 def _canonical_quantity(match: re.Match[str]) -> str:
@@ -1076,7 +1264,6 @@ def _format_ordinal(value: int) -> str:
 def _visible_organization_changed(
     text: str,
     expected: str,
-    allowed_entities: frozenset[tuple[str, ...]],
 ) -> bool:
     expected_tokens = _organization_tokens(expected.strip())
     if not expected_tokens:
@@ -1197,121 +1384,45 @@ def _visible_organization_changed(
         if (acronym,) != expected_tokens and acronym not in technical_acronyms:
             return True
 
-    organization_action_pattern = re.compile(
-        rf"\b(?P<entity>{capital_token}(?:[ \t]+{capital_token}){{0,3}})"
-        r"(?=(?:['’]s)?[ \t]+[a-z]+(?:s|ed)\b)"
-    )
-    for match in organization_action_pattern.finditer(text):
-        candidate = _organization_tokens(match.group("entity"))
-        if _entity_candidate_allowed(
-            candidate,
-            allowed_entities,
-            technical_acronyms,
-        ):
-            continue
-        return True
-    organization_object_pattern = re.compile(
-        rf"\b[a-z]+(?:s|ed)[ \t]+"
-        rf"(?P<entity>{capital_token}(?:[ \t]+{capital_token}){{0,3}})\b"
-    )
-    for match in organization_object_pattern.finditer(text):
-        candidate = _organization_tokens(match.group("entity"))
-        if not _entity_candidate_allowed(
-            candidate,
-            allowed_entities,
-            technical_acronyms,
-        ):
-            return True
-    relationship_pattern = re.compile(
-        rf"\b(?:collaboration|partnership)\s+with\s+"
-        rf"(?P<entity>{capital_token}(?:[ \t]+{capital_token}){{0,3}})\b"
-    )
-    for match in relationship_pattern.finditer(text):
-        candidate = _organization_tokens(match.group("entity"))
-        if not _entity_candidate_allowed(
-            candidate,
-            allowed_entities,
-            technical_acronyms,
-        ):
-            return True
     return False
 
 
-def _visible_entity_allowlist(
+def _contains_unauthorized_detected_entity(
     report: ReportIR,
-    expected_organization: str,
-) -> frozenset[tuple[str, ...]]:
-    values: list[str] = [expected_organization]
-    for member in report.team.members:
-        values.append(member.full_name)
-        if member.role:
-            values.append(member.role)
-    return frozenset(
-        normalized
-        for value in values
-        for normalized in (_normalized_entity_tokens(value),)
-        if normalized
-    )
-
-
-def _normalized_entity_tokens(value: str) -> tuple[str, ...]:
-    return tuple(token.casefold() for token in _organization_tokens(value))
-
-
-def _entity_candidate_allowed(
-    candidate: tuple[str, ...],
-    allowed_entities: frozenset[tuple[str, ...]],
-    technical_acronyms: set[str],
+    *,
+    context: ReportValidationContext,
+    entity_recognizer: EntityRecognizer,
 ) -> bool:
-    normalized = tuple(token.casefold() for token in candidate)
-    has_leading_article = normalized[:1] in {("a",), ("an",), ("the",)}
-    without_article = normalized[1:] if has_leading_article else normalized
-    if has_leading_article and not without_article:
-        return True
-    if normalized in allowed_entities or without_article in allowed_entities:
-        return True
-    if len(candidate) == 1 and candidate[0] in technical_acronyms:
-        return True
-    technical_candidate = candidate[1:] if has_leading_article else candidate
-    return _is_known_technical_entity(technical_candidate)
+    primary_organization = _normalize_entity_authority(context.request.organization)
+    team_names = {
+        _normalize_entity_authority(member.full_name)
+        for member in report.team.members
+        if member.full_name
+    }
+    allowed_technical_terms = {
+        _normalize_entity_authority(term)
+        for term in context.allowed_technical_terms
+        if term
+    }
+    for visible_field in _iter_visible_values(report):
+        for entity in entity_recognizer.recognize(visible_field):
+            normalized = _normalize_entity_authority(entity.text)
+            if not normalized:
+                continue
+            if entity.label == "PERSON":
+                if normalized not in team_names:
+                    return True
+                continue
+            if entity.label in {"ORG", "PRODUCT"} and normalized not in {
+                primary_organization,
+                *allowed_technical_terms,
+            }:
+                return True
+    return False
 
 
-def _is_known_technical_entity(candidate: tuple[str, ...]) -> bool:
-    if not candidate:
-        return False
-    technical_concepts = {
-        ("Artificial", "Intelligence"),
-        ("Bayesian", "Optimization"),
-        ("Computer", "Vision"),
-        ("Deep", "Learning"),
-        ("Linear", "Regression"),
-        ("Logistic", "Regression"),
-        ("Machine", "Learning"),
-        ("Natural", "Language", "Processing"),
-        ("Reinforcement", "Learning"),
-    }
-    if candidate in technical_concepts:
-        return True
-    technical_descriptors = {
-        "Calibration",
-        "Control",
-        "Diagnostic",
-        "Laboratory",
-        "Measurement",
-        "Testing",
-        "Validation",
-    }
-    technical_heads = {
-        "Group",
-        "Laboratory",
-        "Laboratories",
-        "Layer",
-        "System",
-        "Systems",
-    }
-    return candidate[-1] in technical_heads and bool(
-        technical_descriptors.intersection(candidate[:-1])
-    )
+def _normalize_entity_authority(value: str) -> str:
+    return " ".join(unicodedata.normalize("NFKC", value).casefold().split())
 
 
 def _is_technical_entity_candidate(
@@ -1359,6 +1470,7 @@ __all__ = [
     "WORD_TARGET_TOLERANCE",
     "collect_visible_text",
     "quantitative_tokens",
+    "validate_personal_pronouns",
     "validate_report_ir",
     "validate_section",
     "validate_visible_text",

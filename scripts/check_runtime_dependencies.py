@@ -13,6 +13,9 @@ _REQUIREMENT_PATTERN = re.compile(
     r"^\s*([A-Za-z0-9_.-]+)\s*>=\s*(\d+(?:\.\d+){0,2})\s*,\s*"
     r"<\s*(\d+(?:\.\d+){0,2})\s*$"
 )
+_DIRECT_URL_PATTERN = re.compile(
+    r"^\s*([A-Za-z0-9_.-]+)\s*@\s*https?://\S+\s*$"
+)
 
 
 def _bound_tuple(version: str) -> tuple[int, int, int]:
@@ -27,6 +30,8 @@ def _load_runtime_dependencies() -> tuple[
     project = tomllib.loads(_PROJECT_FILE.read_text(encoding="utf-8"))["project"]
     requirements = []
     for requirement in project["dependencies"]:
+        if _DIRECT_URL_PATTERN.fullmatch(requirement) is not None:
+            continue
         match = _REQUIREMENT_PATTERN.fullmatch(requirement)
         if match is None:
             raise ValueError(f"Unsupported runtime requirement format: {requirement}")

@@ -4,6 +4,7 @@ import pytest
 from pydantic import ValidationError
 
 from project_report.input.validate import InputValidationError, validate_request
+from project_report.models.input import ReportRequest
 from project_report.word_budget.allocate import WEIGHTS, allocate_word_budget
 
 
@@ -207,3 +208,42 @@ def test_request_and_budget_are_frozen(tmp_path: Path) -> None:
         request.name = "Changed"  # type: ignore[misc]
     with pytest.raises(ValidationError, match="frozen"):
         budget.conclusion = 1  # type: ignore[misc]
+
+
+def test_report_request_freezes_english_output_language(tmp_path: Path) -> None:
+    request = ReportRequest(
+        name="Avery Cole",
+        organization="Northbridge Systems",
+        position="Validation Engineer",
+        work_content="Controller validation",
+        team_position=1,
+        total_words=1200,
+        pdf_path=tmp_path / "paper.pdf",
+        output_language="English",
+    )
+
+    assert request.output_language == "English"
+
+
+def test_report_request_rejects_any_other_output_language(tmp_path: Path) -> None:
+    with pytest.raises(ValidationError, match="English"):
+        ReportRequest(
+            name="Avery Cole",
+            organization="Northbridge Systems",
+            position="Validation Engineer",
+            work_content="Controller validation",
+            team_position=1,
+            total_words=1200,
+            pdf_path=tmp_path / "paper.pdf",
+            output_language="French",  # type: ignore[arg-type]
+        )
+
+
+def test_output_contract_is_xml_with_the_frozen_english_language() -> None:
+    contract = Path("assets/prompts/common/output-contract.md").read_text(
+        encoding="utf-8"
+    )
+
+    assert contract.lstrip().startswith("<output_contract>")
+    assert "<selected_language>English</selected_language>" in contract
+    assert contract.rstrip().endswith("</output_contract>")

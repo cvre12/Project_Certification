@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, PositiveInt, computed_field, model_validator
 
@@ -15,6 +16,7 @@ class ReportRequest(BaseModel):
     team_position: PositiveInt
     total_words: PositiveInt
     pdf_path: Path
+    output_language: Literal["English"] = "English"
 
     @computed_field
     @property
