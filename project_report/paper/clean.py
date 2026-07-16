@@ -10,6 +10,7 @@ from project_report.paper.models import CleanedPage, CleanedPaper, ExtractedPape
 
 
 BOUNDARY_LINE_COUNT = 3
+_PURE_NUMERIC = re.compile(r"^\s*\d+\s*$")
 _STANDALONE_LINE_NUMBER = re.compile(r"^\s*\d{1,4}\s*$")
 _FORMATTED_PAGINATION = re.compile(
     r"^page\s+(?P<page>\d+)\s+of\s+(?P<total>\d+)$",
@@ -44,7 +45,7 @@ def _visible_lines(text: str) -> list[str]:
 
 
 def _boundary_key(line: str) -> str:
-    if _STANDALONE_LINE_NUMBER.fullmatch(line):
+    if _PURE_NUMERIC.fullmatch(line):
         # Dedicated sequence rules exclusively decide whether pure numerics are noise.
         return ""
     normalized = re.sub(r"\s+", " ", line.casefold()).strip(" -–—|•")

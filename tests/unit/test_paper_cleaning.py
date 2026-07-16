@@ -70,6 +70,28 @@ def test_cleaner_preserves_identical_numeric_evidence_at_bottom_boundary() -> No
     assert cleaned.split().count("42") == 2
 
 
+def test_cleaner_preserves_identical_long_numeric_evidence_at_top_boundary() -> None:
+    pages = [
+        "12345\nAlpha context\nAlpha method\nAlpha evidence\nAlpha result\nAlpha constraint\nAlpha close",
+        "12345\nBeta context\nBeta method\nBeta evidence\nBeta result\nBeta constraint\nBeta close",
+    ]
+
+    cleaned = clean_pages(pages)
+
+    assert cleaned.split().count("12345") == 2
+
+
+def test_cleaner_preserves_identical_long_numeric_evidence_at_bottom_boundary() -> None:
+    pages = [
+        "Alpha context\nAlpha method\nAlpha evidence\nAlpha result\nAlpha constraint\nAlpha close\n12345",
+        "Beta context\nBeta method\nBeta evidence\nBeta result\nBeta constraint\nBeta close\n12345",
+    ]
+
+    cleaned = clean_pages(pages)
+
+    assert cleaned.split().count("12345") == 2
+
+
 def test_cleaner_preserves_numeric_bearing_efficiency_at_top_boundary() -> None:
     pages = [
         "Efficiency 95 percent\nAlpha context\nAlpha method\nAlpha evidence\nAlpha result\nAlpha constraint\nAlpha close",
