@@ -102,6 +102,92 @@ def test_composed_prompt_contains_common_content_policies() -> None:
         assert policy in system
 
 
+def test_fact_boundary_exhaustively_prohibits_paper_artifacts() -> None:
+    system = compose_prompt("report.technical_solution.v1", sample_variables()).system
+    lowered = system.lower()
+
+    for prohibited_artifact in (
+        "paper titles",
+        "authors",
+        "affiliations",
+        "doi values",
+        "journal",
+        "conference",
+        "publication details",
+        "references",
+        "citations",
+        "patents",
+        "intellectual property identifiers",
+        "formulas",
+        "equations",
+        "figures",
+        "tables",
+        "captions",
+    ):
+        assert prohibited_artifact in lowered
+
+
+def test_prompt_composer_rejects_top_level_string_presentation_controls() -> None:
+    variables = sample_variables()
+    variables["writing_strategy"] = "Render the report as HTML and apply CSS rules."
+
+    with pytest.raises(PromptVariableError) as exc_info:
+        compose_prompt("report.background_goals.v1", variables)
+
+    assert str(exc_info.value) == (
+        "visual presentation controls are not allowed in content prompts: "
+        "['css', 'html']"
+    )
+
+
+def test_prompt_composer_rejects_nested_string_presentation_controls() -> None:
+    variables = sample_variables()
+    variables["technical_facts"] = [
+        {
+            "statement": (
+                "Apply style_json settings and visual-style control instructions."
+            )
+        }
+    ]
+
+    with pytest.raises(PromptVariableError) as exc_info:
+        compose_prompt("report.outcomes_impact.v1", variables)
+
+    assert str(exc_info.value) == (
+        "visual presentation controls are not allowed in content prompts: "
+        "['style_json', 'visual_style']"
+    )
+
+
+def test_presentation_validation_preserves_normal_professional_content() -> None:
+    variables = sample_variables()
+    variables["business_context"] = {
+        "company_name": "Northstar Grid Systems",
+        "company_business": (
+            "Accessible control systems use cascading optimization logic."
+        ),
+    }
+
+    prompt = compose_prompt("report.conclusion.v1", variables)
+
+    assert "Accessible control systems" in prompt.system
+
+
+@pytest.mark.parametrize("prompt_id", sorted(PROMPT_REGISTRY))
+def test_registered_task_templates_do_not_expose_internal_provenance(
+    prompt_id: str,
+) -> None:
+    prompt = compose_prompt(prompt_id, sample_variables())
+    spec = PROMPT_REGISTRY[prompt_id]
+    lowered = prompt.system.lower()
+
+    assert "dify" not in lowered
+    assert "migrate" not in lowered
+    assert "migration" not in lowered
+    for source_node in spec.source_nodes:
+        assert source_node not in prompt.system
+
+
 def test_composed_prompt_loads_schema_and_serializes_unicode_user_data() -> None:
     variables = sample_variables()
     variables["business_context"] = {
