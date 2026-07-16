@@ -4,7 +4,7 @@ from project_report.business.context import BusinessContext
 from project_report.errors import TeamPositionError
 from project_report.models.input import ReportRequest
 from project_report.names.models import NameCandidate
-from project_report.names.normalize import normalize_full_name
+from project_report.names.normalize import normalize_full_name, normalize_name_part
 from project_report.names.similarity import (
     DEFAULT_SIMILARITY_THRESHOLD,
     assert_name_candidates_allowed,
@@ -137,8 +137,8 @@ def _assert_candidates_do_not_conflict_with_user_name(
     user_first, user_last, user_full = _user_name_identity(user_name)
 
     for candidate in candidates:
-        candidate_first = candidate.first_name.casefold()
-        candidate_last = candidate.last_name.casefold()
+        candidate_first = normalize_name_part(candidate.first_name)
+        candidate_last = normalize_name_part(candidate.last_name)
         candidate_full = normalize_full_name(candidate.full_name)
 
         if candidate_full == user_full:
@@ -169,4 +169,8 @@ def _user_name_identity(user_name: str) -> tuple[str, str, str]:
     parts = user_name.strip().split()
     if not parts:
         raise ValueError("user name is required")
-    return parts[0].casefold(), parts[-1].casefold(), normalize_full_name(user_name)
+    return (
+        normalize_name_part(parts[0]),
+        normalize_name_part(parts[-1]),
+        normalize_full_name(user_name),
+    )

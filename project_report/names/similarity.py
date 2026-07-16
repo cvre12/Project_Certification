@@ -3,7 +3,7 @@ from collections.abc import Sequence
 from rapidfuzz import fuzz
 
 from project_report.names.models import NameCandidate
-from project_report.names.normalize import normalize_full_name
+from project_report.names.normalize import normalize_full_name, normalize_name_part
 
 
 DIFY_FORBIDDEN_FIRST_NAMES = frozenset(
@@ -39,11 +39,13 @@ def assert_name_candidates_allowed(
     previous: list[NameCandidate] = []
 
     example_names = {normalize_full_name(name) for name in EXAMPLE_NAME_EXCLUSIONS}
-    forbidden_first = {name.casefold() for name in DIFY_FORBIDDEN_FIRST_NAMES}
+    forbidden_first = {
+        normalize_name_part(name) for name in DIFY_FORBIDDEN_FIRST_NAMES
+    }
 
     for candidate in candidates:
-        first = candidate.first_name.casefold()
-        last = candidate.last_name.casefold()
+        first = normalize_name_part(candidate.first_name)
+        last = normalize_name_part(candidate.last_name)
         full = normalize_full_name(candidate.full_name)
 
         if first in forbidden_first:
@@ -60,8 +62,8 @@ def assert_name_candidates_allowed(
         for other in previous:
             ratios = (
                 similarity_ratio(full, normalize_full_name(other.full_name)),
-                similarity_ratio(first, other.first_name.casefold()),
-                similarity_ratio(last, other.last_name.casefold()),
+                similarity_ratio(first, normalize_name_part(other.first_name)),
+                similarity_ratio(last, normalize_name_part(other.last_name)),
             )
             ratio = max(ratios)
             if ratio >= similarity_threshold:

@@ -196,6 +196,54 @@ def test_build_team_rejects_generated_candidate_matching_user_name() -> None:
         )
 
 
+def test_build_team_rejects_canonically_equivalent_user_first_name() -> None:
+    request = _request(name="Jos\u00e9 Vale")
+
+    with pytest.raises(ValueError, match="current team first name"):
+        build_team(
+            TeamBuildInput(
+                request=request,
+                business_context=BusinessContext(
+                    organization=request.organization,
+                    organization_kind="academic",
+                    domain="Applied energy systems research",
+                    role_required=False,
+                ),
+                team_size=5,
+                candidates=(
+                    NameCandidate(first_name="Jose\u0301", last_name="Voss"),
+                    NameCandidate(first_name="Mira", last_name="Stone"),
+                    NameCandidate(first_name="Nolan", last_name="Reed"),
+                    NameCandidate(first_name="Priya", last_name="Hart"),
+                ),
+            )
+        )
+
+
+def test_build_team_rejects_canonically_equivalent_user_last_name() -> None:
+    request = _request(name="Iris Garc\u00eda")
+
+    with pytest.raises(ValueError, match="current team last name"):
+        build_team(
+            TeamBuildInput(
+                request=request,
+                business_context=BusinessContext(
+                    organization=request.organization,
+                    organization_kind="academic",
+                    domain="Applied energy systems research",
+                    role_required=False,
+                ),
+                team_size=5,
+                candidates=(
+                    NameCandidate(first_name="Elian", last_name="Garci\u0301a"),
+                    NameCandidate(first_name="Mira", last_name="Stone"),
+                    NameCandidate(first_name="Nolan", last_name="Reed"),
+                    NameCandidate(first_name="Priya", last_name="Hart"),
+                ),
+            )
+        )
+
+
 def test_team_builder_rejects_too_few_valid_name_candidates(
     academic_team_input: TeamBuildInput,
 ) -> None:

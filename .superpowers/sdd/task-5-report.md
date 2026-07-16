@@ -194,3 +194,82 @@ git diff --check
 ```
 
 Result: exit code `0`; no whitespace errors. Git emitted CRLF-normalization warnings for modified files.
+
+## Task 5 Unicode Name-Part Normalization Fix Evidence
+
+### Scope
+
+Fixed only the remaining Unicode collision finding:
+
+- Added one canonical name-part key function using NFC normalization plus case folding.
+- Reused that key for candidate first/last parts, prior candidate first/last parts, user first/last parts, and forbidden first-name keys.
+- Kept example/full-name comparisons on `normalize_full_name()`, which now delegates case folding to the same canonical name-part normalizer.
+- Added regressions for composed/decomposed candidate-to-candidate and candidate-to-user collisions for both first names and last names.
+
+### RED evidence
+
+Command:
+
+```powershell
+python -m pytest tests/unit/test_names.py tests/unit/test_team.py -k canonically_equivalent -v
+```
+
+Result before implementation: `4 failed, 21 deselected in 0.49s`.
+
+All four focused tests failed with `Failed: DID NOT RAISE <class 'ValueError'>`:
+
+- Candidate first-name collision: `Jos\u00e9` versus `Jose\u0301`.
+- Candidate last-name collision: `Garc\u00eda` versus `Garci\u0301a`.
+- Candidate-to-user first-name collision using the same composed/decomposed pair.
+- Candidate-to-user last-name collision using the same composed/decomposed pair.
+
+### GREEN evidence
+
+Focused regression command:
+
+```powershell
+python -m pytest tests/unit/test_names.py tests/unit/test_team.py -k canonically_equivalent -v
+```
+
+Result after implementation: `4 passed, 21 deselected in 0.30s`.
+
+Required Task 5 command:
+
+```powershell
+python -m pytest tests/unit/test_names.py tests/integration/test_name_repository.py tests/unit/test_team.py -v
+```
+
+Result after implementation: `29 passed in 0.46s`.
+
+Compile verification:
+
+```powershell
+python -m compileall -q project_report
+```
+
+Result: exit code `0`.
+
+Whitespace verification:
+
+```powershell
+git diff --check
+```
+
+Result: exit code `0`; no whitespace errors. Git emitted CRLF-normalization warnings for modified files.
+
+### Files changed
+
+- `project_report/names/normalize.py`
+- `project_report/names/similarity.py`
+- `project_report/team/build.py`
+- `tests/unit/test_names.py`
+- `tests/unit/test_team.py`
+- `.superpowers/sdd/task-5-report.md`
+
+### Self-review
+
+- The production change is limited to canonical comparison keys; storage normalization, similarity thresholds, and validation messages remain unchanged.
+- Real user names still bypass fictional forbidden/example-name validation.
+- `team_size` remains constrained to `5..9`.
+- RapidFuzz remains the only similarity implementation, with no fallback.
+- Every member still receives responsibilities; academic roles remain `None`, and corporate roles remain present.

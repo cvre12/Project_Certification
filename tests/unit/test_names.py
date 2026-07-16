@@ -42,6 +42,26 @@ def test_rejects_duplicate_first_last_and_full_names_in_current_team() -> None:
         )
 
 
+def test_rejects_canonically_equivalent_candidate_first_names() -> None:
+    with pytest.raises(ValueError, match="duplicate first name"):
+        assert_name_candidates_allowed(
+            [
+                NameCandidate(first_name="Jos\u00e9", last_name="Voss"),
+                NameCandidate(first_name="Jose\u0301", last_name="Quinn"),
+            ]
+        )
+
+
+def test_rejects_canonically_equivalent_candidate_last_names() -> None:
+    with pytest.raises(ValueError, match="duplicate last name"):
+        assert_name_candidates_allowed(
+            [
+                NameCandidate(first_name="Elian", last_name="Garc\u00eda"),
+                NameCandidate(first_name="Priya", last_name="Garci\u0301a"),
+            ]
+        )
+
+
 def test_rejects_highly_similar_current_team_spellings() -> None:
     with pytest.raises(ValueError, match="similar"):
         assert_name_candidates_allowed(
