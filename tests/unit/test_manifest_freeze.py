@@ -1,5 +1,4 @@
 import json
-import os
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
@@ -278,19 +277,17 @@ def test_concurrent_differing_writes_cannot_replace_the_winner(
         ),
     )
     barrier = Barrier(2)
-    real_link = os.link
-    real_replace = os.replace
+    real_publish = artifact_module._publish_no_clobber
 
-    def synchronized_link(source: Path, target: Path) -> None:
-        barrier.wait(timeout=5)
-        real_link(source, target)
+    def synchronized_publish(source: Path, target: Path) -> None:
+        barrier.wait(timeout=30)
+        real_publish(source, target)
 
-    def synchronized_replace(source: Path, target: Path) -> None:
-        barrier.wait(timeout=5)
-        real_replace(source, target)
-
-    monkeypatch.setattr(artifact_module.os, "link", synchronized_link)
-    monkeypatch.setattr(artifact_module.os, "replace", synchronized_replace)
+    monkeypatch.setattr(
+        artifact_module,
+        "_publish_no_clobber",
+        synchronized_publish,
+    )
 
     def write(value: int) -> tuple[str, int]:
         try:

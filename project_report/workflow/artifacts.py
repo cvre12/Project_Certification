@@ -10,6 +10,10 @@ from project_report.config import RuntimeConfig
 from project_report.models.state import RunManifest, canonical_json_bytes
 
 
+def _publish_no_clobber(source: Path, target: Path) -> None:
+    os.link(source, target)
+
+
 @dataclass(frozen=True, slots=True)
 class ArtifactStore:
     """Immutable task-local artifact persistence below RuntimeConfig.runs_root."""
@@ -70,7 +74,7 @@ class ArtifactStore:
                 handle.flush()
                 os.fsync(handle.fileno())
             try:
-                os.link(temporary, target)
+                _publish_no_clobber(temporary, target)
             except FileExistsError as error:
                 if target.is_file() and target.read_bytes() == content:
                     return target
