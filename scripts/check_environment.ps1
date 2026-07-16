@@ -100,6 +100,7 @@ if (-not $typst.usable) {
 }
 
 $venvPython = Join-Path $SkillRoot ".venv\Scripts\python.exe"
+$dependencyChecker = Join-Path $PSScriptRoot "check_runtime_dependencies.py"
 $venvUsable = $false
 if (Test-Path -LiteralPath $venvPython -PathType Leaf) {
     $venv = Test-CommandVersion `
@@ -107,11 +108,15 @@ if (Test-Path -LiteralPath $venvPython -PathType Leaf) {
         -Pattern '\bPython\s+(\d+\.\d+(?:\.\d+)?)' `
         -MinimumVersion ([version]'3.11')
     if ($venv.usable) {
-        & $venvPython -c "import pydantic, yaml, fitz, rapidfuzz, jinja2" 2>&1 | Out-Null
-        $importsOk = ($LASTEXITCODE -eq 0)
-        if ($importsOk) {
-            & $venvPython -m pip check 2>&1 | Out-Null
-            $venvUsable = ($LASTEXITCODE -eq 0)
+        & $venvPython $dependencyChecker 2>&1 | Out-Null
+        $versionsOk = ($LASTEXITCODE -eq 0)
+        if ($versionsOk) {
+            & $venvPython -c "import pydantic, yaml, fitz, rapidfuzz, jinja2" 2>&1 | Out-Null
+            $importsOk = ($LASTEXITCODE -eq 0)
+            if ($importsOk) {
+                & $venvPython -m pip check 2>&1 | Out-Null
+                $venvUsable = ($LASTEXITCODE -eq 0)
+            }
         }
     }
 }

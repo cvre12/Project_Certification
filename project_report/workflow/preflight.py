@@ -1,8 +1,14 @@
 from dataclasses import dataclass
+from pathlib import Path
 import re
 import subprocess
 
 from project_report.config import RuntimeConfig
+
+
+_DEPENDENCY_CHECKER = (
+    Path(__file__).resolve().parents[2] / "scripts" / "check_runtime_dependencies.py"
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -90,7 +96,10 @@ def run_preflight(config: RuntimeConfig) -> PreflightResult:
         r"\bPython\s+(\d+)\.(\d+)(?:\.\d+)?",
         (3, 11),
     )
-    dependencies_usable = python_usable and _command_succeeds(
+    versions_usable = python_usable and _command_succeeds(
+        [str(venv_python), str(_DEPENDENCY_CHECKER)]
+    )
+    dependencies_usable = versions_usable and _command_succeeds(
         [
             str(venv_python),
             "-c",
