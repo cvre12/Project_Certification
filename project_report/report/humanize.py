@@ -60,10 +60,23 @@ _HUMANIZER_STYLE_FILLERS = frozenset(
         "notably",
     }
 )
-_STRUCTURAL_PUNCTUATION = frozenset(
-    ",;:!?()[]{}.\"'“”‘’—–"
-) | frozenset({"--"})
-_DASH_PATTERN = re.compile(r"[—–]|(?<!\S)--(?!\S)")
+_ORDINARY_STRUCTURAL_PUNCTUATION = frozenset(",;:!?()[]{}.")
+_QUOTE_OPEN_TO_CLOSE = {
+    "“": "”",
+    "‘": "’",
+    "«": "»",
+    "‹": "›",
+    "„": "‟",
+    "‚": "‛",
+}
+_SYMMETRIC_QUOTES = frozenset({"\"", "'", "`", "＂", "＇"})
+_SUPPORTED_QUOTES = frozenset(
+    {
+        *_QUOTE_OPEN_TO_CLOSE,
+        *_QUOTE_OPEN_TO_CLOSE.values(),
+        *_SYMMETRIC_QUOTES,
+    }
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -72,6 +85,7 @@ class _SurfaceToken:
     start: int
     end: int
     lexical: bool
+    kind: str
 _HUMANIZER_SPEC = PromptSpec(
     prompt_id="report.humanizer.section.v1",
     source_nodes=(),
@@ -270,6 +284,8 @@ def _validate_inputs(
         )
     original_text = collect_visible_text(section)
     _validate_no_forbidden_dash(original_text)
+    for visible_text in _visible_strings(section):
+        _punctuation_signature(visible_text)
     _validate_no_source_attribution(original_text)
     _validate_no_source_metadata(original_text)
     _validate_no_prohibited_source_fragments(
@@ -539,7 +555,11 @@ def _punctuation_signature(
         tokens = tokens[:-1]
     events: list[tuple[str, int, str, str, str]] = []
     for index, token in enumerate(tokens):
-        if token.lexical or token.value not in _STRUCTURAL_PUNCTUATION:
+        if token.lexical or token.kind not in {
+            "possessive",
+            "punctuation",
+            "quote",
+        }:
             continue
         lexical_position = sum(1 for previous in tokens[:index] if previous.lexical)
         events.append(
@@ -548,7 +568,10 @@ def _punctuation_signature(
                 lexical_position,
                 _nearest_lexical(tokens, index, step=-1),
                 _nearest_lexical(tokens, index, step=1),
-                quote_roles.get(index, ""),
+                quote_roles.get(
+                    index,
+                    "possessive" if token.kind == "possessive" else "",
+                ),
             )
         )
     return terminal, tuple(events)
@@ -574,37 +597,191 @@ def _tokens_without_fillers_and_attached_commas(
 
 
 def _surface_tokens(text: str) -> tuple[_SurfaceToken, ...]:
-    pattern = re.compile(
-        r"(?P<lexical>[^\W_]+(?:['’][^\W_]+)?)|"
-        r"(?P<spaced_dash>(?<!\S)--(?!\S))|"
-        r"(?P<dash>[—–])|"
-        r"(?P<quote>[\"'“”‘’])|"
-        r"(?P<punct>[.,;:!?()\[\]{}])"
-    )
-    return tuple(
-        _SurfaceToken(
-            value=(
-                unicodedata.normalize("NFKC", match.group(0)).casefold()
-                if match.lastgroup == "lexical"
-                else match.group(0)
-            ),
-            start=match.start(),
-            end=match.end(),
-            lexical=match.lastgroup == "lexical",
-        )
-        for match in pattern.finditer(text)
-    )
+    tokens: list[_SurfaceToken] = []
+    index = 0
+    while index < len(text):
+        character = text[index]
+        if _is_surface_word_character(character):
+            start = index
+            index = _consume_surface_word(text, index)
+            while index < len(text):
+                if (
+                    text[index] in {"'", "’"}
+                    and index + 1 < len(text)
+                    and _is_surface_word_character(text[index + 1])
+                ):
+                    index = _consume_surface_word(text, index + 1)
+                    continue
+                if (
+                    text[index] == "-"
+                    and index + 1 < len(text)
+                    and _is_surface_word_character(text[index - 1])
+                    and _is_surface_word_character(text[index + 1])
+                ):
+                    index = _consume_surface_word(text, index + 1)
+                    continue
+                break
+            raw = text[start:index]
+            tokens.append(
+                _SurfaceToken(
+                    value=unicodedata.normalize("NFKC", raw).casefold(),
+                    start=start,
+                    end=index,
+                    lexical=True,
+                    kind="lexical",
+                )
+            )
+            continue
+        if character in {"'", "’"} and _is_plural_possessive_marker(
+            text,
+            index,
+            tokens,
+        ):
+            tokens.append(
+                _SurfaceToken(
+                    value=character,
+                    start=index,
+                    end=index + 1,
+                    lexical=False,
+                    kind="possessive",
+                )
+            )
+            index += 1
+            continue
+        if character == "-":
+            run_end = index + 1
+            while run_end < len(text) and text[run_end] == "-":
+                run_end += 1
+            raw = text[index:run_end]
+            kind = "dash"
+            if len(raw) == 1 and _is_numeric_hyphen_sign(text, index):
+                kind = "numeric_sign"
+            tokens.append(
+                _SurfaceToken(
+                    value=raw,
+                    start=index,
+                    end=run_end,
+                    lexical=False,
+                    kind=kind,
+                )
+            )
+            index = run_end
+            continue
+        if unicodedata.category(character) == "Pd":
+            tokens.append(
+                _SurfaceToken(
+                    value=character,
+                    start=index,
+                    end=index + 1,
+                    lexical=False,
+                    kind="dash",
+                )
+            )
+            index += 1
+            continue
+        quote_kind = _quote_surface_kind(character)
+        if quote_kind is not None:
+            tokens.append(
+                _SurfaceToken(
+                    value=character,
+                    start=index,
+                    end=index + 1,
+                    lexical=False,
+                    kind=quote_kind,
+                )
+            )
+            index += 1
+            continue
+        if character in _ORDINARY_STRUCTURAL_PUNCTUATION:
+            tokens.append(
+                _SurfaceToken(
+                    value=character,
+                    start=index,
+                    end=index + 1,
+                    lexical=False,
+                    kind="punctuation",
+                )
+            )
+        index += 1
+    return tuple(tokens)
+
+
+def _is_surface_word_character(character: str) -> bool:
+    return character != "_" and (character.isalpha() or character.isdecimal())
+
+
+def _consume_surface_word(text: str, index: int) -> int:
+    while index < len(text) and _is_surface_word_character(text[index]):
+        index += 1
+    return index
+
+
+def _is_plural_possessive_marker(
+    text: str,
+    index: int,
+    tokens: list[_SurfaceToken],
+) -> bool:
+    if index == 0 or not _is_surface_word_character(text[index - 1]):
+        return False
+    if index + 1 < len(text) and _is_surface_word_character(text[index + 1]):
+        return False
+    word_start = index - 1
+    while word_start > 0 and _is_surface_word_character(text[word_start - 1]):
+        word_start -= 1
+    if not text[word_start:index].casefold().endswith("s"):
+        return False
+    if (
+        len(tokens) >= 2
+        and tokens[-1].lexical
+        and tokens[-1].end == index
+        and tokens[-2].kind == "quote"
+        and tokens[-2].end == tokens[-1].start
+        and _quote_can_close(tokens[-2].value, text[index])
+    ):
+        return False
+    return True
+
+
+def _quote_surface_kind(character: str) -> str | None:
+    if character in _SUPPORTED_QUOTES:
+        return "quote"
+    normalized = unicodedata.normalize("NFKC", character)
+    category = unicodedata.category(character)
+    name = unicodedata.name(character, "")
+    if (
+        normalized in {"\"", "'"}
+        or category in {"Pi", "Pf"}
+        or "QUOTATION MARK" in name
+        or "APOSTROPHE" in name
+        or "GUILLEMET" in name
+        or "GRAVE ACCENT" in name
+    ):
+        return "unsupported_quote"
+    return None
+
+
+def _quote_can_close(opening: str, closing: str) -> bool:
+    if opening in _SYMMETRIC_QUOTES:
+        return opening == closing
+    return _QUOTE_OPEN_TO_CLOSE.get(opening) == closing
 
 
 def _quote_roles(tokens: tuple[_SurfaceToken, ...]) -> dict[int, str]:
-    opening_to_closing = {"“": "”", "‘": "’"}
-    closing_to_opening = {closing: opening for opening, closing in opening_to_closing.items()}
-    straight_quotes = {"\"", "'"}
+    closing_to_opening = {
+        closing: opening for opening, closing in _QUOTE_OPEN_TO_CLOSE.items()
+    }
     stack: list[tuple[str, int]] = []
     roles: dict[int, str] = {}
     for index, token in enumerate(tokens):
+        if token.kind == "unsupported_quote":
+            _fail(
+                "PUNCTUATION_CHANGED",
+                f"section text contains unsupported quote-like character: {token.value!r}",
+            )
+        if token.kind != "quote":
+            continue
         value = token.value
-        if value in opening_to_closing:
+        if value in _QUOTE_OPEN_TO_CLOSE:
             roles[index] = f"open:{len(stack)}"
             stack.append((value, index))
         elif value in closing_to_opening:
@@ -613,9 +790,9 @@ def _quote_roles(tokens: tuple[_SurfaceToken, ...]) -> dict[int, str]:
                 _fail("PUNCTUATION_CHANGED", "section text contains unpaired quotes")
             opening, opening_index = stack.pop()
             roles[index] = f"close:{len(stack)}"
-            if opening_to_closing[opening] != value:
+            if _QUOTE_OPEN_TO_CLOSE[opening] != value:
                 _fail("PUNCTUATION_CHANGED", "section text changes quote pairing")
-        elif value in straight_quotes:
+        elif value in _SYMMETRIC_QUOTES:
             if stack and stack[-1][0] == value:
                 stack.pop()
                 roles[index] = f"close:{len(stack)}"
@@ -628,11 +805,50 @@ def _quote_roles(tokens: tuple[_SurfaceToken, ...]) -> dict[int, str]:
 
 
 def _validate_no_forbidden_dash(text: str) -> None:
-    if _DASH_PATTERN.search(text):
-        _fail(
-            "DASH_FORBIDDEN",
-            "section text contains an em dash, en dash, or spaced double hyphen",
-        )
+    index = 0
+    while index < len(text):
+        character = text[index]
+        if character == "-":
+            run_end = index + 1
+            while run_end < len(text) and text[run_end] == "-":
+                run_end += 1
+            if run_end - index >= 2:
+                _fail(
+                    "DASH_FORBIDDEN",
+                    "section text contains an ASCII double-hyphen dash sequence",
+                )
+            if not _is_word_internal_hyphen(text, index) and not _is_numeric_hyphen_sign(
+                text, index
+            ):
+                _fail(
+                    "DASH_FORBIDDEN",
+                    "section text contains a non-compound ASCII hyphen",
+                )
+            index = run_end
+            continue
+        if unicodedata.category(character) == "Pd":
+            _fail(
+                "DASH_FORBIDDEN",
+                "section text contains Unicode dash punctuation",
+            )
+        index += 1
+
+
+def _is_word_internal_hyphen(text: str, index: int) -> bool:
+    return (
+        index > 0
+        and index + 1 < len(text)
+        and _is_surface_word_character(text[index - 1])
+        and _is_surface_word_character(text[index + 1])
+    )
+
+
+def _is_numeric_hyphen_sign(text: str, index: int) -> bool:
+    return (
+        index + 1 < len(text)
+        and text[index + 1].isdecimal()
+        and (index == 0 or not _is_surface_word_character(text[index - 1]))
+    )
 
 
 def _fact_signature(text: str) -> tuple[str, ...]:

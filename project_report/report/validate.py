@@ -395,45 +395,86 @@ _NUMBERING_PREFIX_PATTERN: Final[re.Pattern[str]] = re.compile(
     r"^\s*(?:\(?\d{1,2}[.)]|[A-Za-z][.)])\s+",
     re.MULTILINE,
 )
-_SOURCE_NOUN_BODY: Final[str] = (
-    r"(?:study|research|paper|article|publication|source document|report|findings)"
+_SOURCE_NOUNS: Final[frozenset[str]] = frozenset(
+    {
+        "article",
+        "articles",
+        "finding",
+        "findings",
+        "paper",
+        "papers",
+        "publication",
+        "publications",
+        "report",
+        "reports",
+        "research",
+        "studies",
+        "study",
+    }
 )
-_SOURCE_ATTRIBUTION_VERB_BODY: Final[str] = (
-    r"(?:conclud(?:e|es|ed|ing)|describ(?:e|es|ed|ing)|"
-    r"establish(?:es|ed|ing)?|finds?|found|finding|"
-    r"indicat(?:e|es|ed|ing)|report(?:s|ed|ing)?|show(?:s|ed|ing)?|shown|"
-    r"stat(?:e|es|ed|ing)|suggest(?:s|ed|ing)?|"
-    r"present(?:s|ed|ing)?|propos(?:e|es|ed|ing)|"
-    r"demonstrat(?:e|es|ed|ing)|examin(?:e|es|ed|ing)|"
-    r"introduc(?:e|es|ed|ing)|explain(?:s|ed|ing)?|"
-    r"defin(?:e|es|ed|ing)|document(?:s|ed|ing)?|"
-    r"observ(?:e|es|ed|ing)|identif(?:y|ies|ied|ying)|"
-    r"analyz(?:e|es|ed|ing)|evaluat(?:e|es|ed|ing))"
+_SOURCE_DOCUMENT_NOUNS: Final[frozenset[str]] = frozenset(
+    {"document", "documents"}
 )
-_SOURCE_ATTRIBUTION_AUXILIARY_BODY: Final[str] = (
-    r"(?:has|have|had|is|are|was|were|be|been|being|"
-    r"may|might|can|could|will|would|shall|should|must)"
+_SOURCE_ACTOR_NOUNS: Final[frozenset[str]] = frozenset(
+    {"author", "authors", "researcher", "researchers", "scholar", "scholars"}
 )
-_SOURCE_ATTRIBUTION_AUXILIARY_SEQUENCE: Final[str] = (
-    rf"(?:{_SOURCE_ATTRIBUTION_AUXILIARY_BODY}\s+){{0,3}}"
+_SOURCE_BRIDGE_WORDS: Final[frozenset[str]] = frozenset(
+    {
+        "are",
+        "be",
+        "been",
+        "being",
+        "can",
+        "could",
+        "did",
+        "do",
+        "does",
+        "had",
+        "has",
+        "have",
+        "is",
+        "may",
+        "might",
+        "must",
+        "never",
+        "not",
+        "shall",
+        "should",
+        "was",
+        "were",
+        "will",
+        "would",
+    }
 )
-_SOURCE_ATTRIBUTION_PATTERN: Final[re.Pattern[str]] = re.compile(
-    rf"\b(?:according\s+to(?:\s+(?:(?:a|the)\s+)?{_SOURCE_NOUN_BODY})?|"
-    rf"prior\s+research|"
-    rf"(?:the|this|a|our)\s+{_SOURCE_NOUN_BODY}\s+"
-    rf"{_SOURCE_ATTRIBUTION_AUXILIARY_SEQUENCE}{_SOURCE_ATTRIBUTION_VERB_BODY}|"
-    rf"(?:the\s+)?(?:authors?|researchers?|scholars?)\s+"
-    rf"{_SOURCE_ATTRIBUTION_AUXILIARY_SEQUENCE}{_SOURCE_ATTRIBUTION_VERB_BODY}|"
-    rf"{_SOURCE_NOUN_BODY}\s+by\b|"
-    rf"{_SOURCE_NOUN_BODY}\s+{_SOURCE_ATTRIBUTION_AUXILIARY_SEQUENCE}"
-    rf"{_SOURCE_ATTRIBUTION_VERB_BODY})\b",
-    re.IGNORECASE,
+_SOURCE_REPORTING_VERBS: Final[frozenset[str]] = frozenset(
+    {
+        "analyze", "analyzed", "analyzes", "analyzing",
+        "conclude", "concluded", "concludes", "concluding",
+        "define", "defined", "defines", "defining",
+        "demonstrate", "demonstrated", "demonstrates", "demonstrating",
+        "describe", "described", "describes", "describing",
+        "document", "documented", "documents", "documenting",
+        "establish", "established", "establishes", "establishing",
+        "evaluate", "evaluated", "evaluates", "evaluating",
+        "examine", "examined", "examines", "examining",
+        "explain", "explained", "explains", "explaining",
+        "find", "finding", "finds", "found",
+        "identify", "identified", "identifies", "identifying",
+        "indicate", "indicated", "indicates", "indicating",
+        "introduce", "introduced", "introduces", "introducing",
+        "observe", "observed", "observes", "observing",
+        "present", "presented", "presenting", "presents",
+        "propose", "proposed", "proposes", "proposing",
+        "report", "reported", "reporting", "reports",
+        "show", "showed", "showing", "shown", "shows",
+        "state", "stated", "states", "stating",
+        "suggest", "suggested", "suggesting", "suggests",
+    }
+)
+_SOURCE_WALK_TOKEN_PATTERN: Final[re.Pattern[str]] = re.compile(
+    r"[A-Za-z]+(?:['’][A-Za-z]+)?|[^\w\s]"
 )
 _SOURCE_ARTIFACT_PATTERNS: Final[tuple[tuple[str, re.Pattern[str]], ...]] = (
-    (
-        "SOURCE_ATTRIBUTION_FORBIDDEN",
-        _SOURCE_ATTRIBUTION_PATTERN,
-    ),
     (
         "CITATION_FORBIDDEN",
         re.compile(
@@ -548,6 +589,13 @@ def validate_visible_text(
                 message="Dates, years, quarters, durations, and timelines are forbidden.",
             )
         )
+    if contains_source_attribution(text):
+        issues.append(
+            ValidationIssue(
+                code="SOURCE_ATTRIBUTION_FORBIDDEN",
+                message="Visible text exposes prohibited source attribution.",
+            )
+        )
     for code, pattern in _SOURCE_ARTIFACT_PATTERNS:
         if pattern.search(text):
             issues.append(
@@ -562,7 +610,56 @@ def validate_visible_text(
 def contains_source_attribution(text: str) -> bool:
     """Return whether visible text contains deterministic source attribution."""
 
-    return bool(_SOURCE_ATTRIBUTION_PATTERN.search(text))
+    tokens = tuple(
+        match.group(0).casefold()
+        for match in _SOURCE_WALK_TOKEN_PATTERN.finditer(text)
+    )
+    for index, token in enumerate(tokens):
+        if token == "according" and index + 1 < len(tokens) and tokens[index + 1] == "to":
+            return True
+        if token == "prior" and index + 1 < len(tokens) and tokens[index + 1] == "research":
+            return True
+        source_end = _source_noun_end(tokens, index)
+        if source_end is not None:
+            if source_end < len(tokens) and tokens[source_end] == "by":
+                return True
+            if _bridge_reaches_reporting_verb(tokens, source_end):
+                return True
+        if token in _SOURCE_ACTOR_NOUNS and _bridge_reaches_reporting_verb(
+            tokens, index + 1
+        ):
+            return True
+    return False
+
+
+def _source_noun_end(tokens: tuple[str, ...], index: int) -> int | None:
+    token = tokens[index]
+    if token in _SOURCE_NOUNS:
+        return index + 1
+    if (
+        token == "source"
+        and index + 1 < len(tokens)
+        and tokens[index + 1] in _SOURCE_DOCUMENT_NOUNS
+    ):
+        return index + 2
+    return None
+
+
+def _bridge_reaches_reporting_verb(
+    tokens: tuple[str, ...],
+    index: int,
+) -> bool:
+    while index < len(tokens):
+        token = tokens[index]
+        if token in _SOURCE_REPORTING_VERBS:
+            return True
+        if token in _SOURCE_BRIDGE_WORDS or (
+            token.isalpha() and token.endswith("ly")
+        ):
+            index += 1
+            continue
+        return False
+    return False
 
 
 def _contains_future_modal(text: str) -> bool:
