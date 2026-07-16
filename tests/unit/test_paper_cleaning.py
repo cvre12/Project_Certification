@@ -8,13 +8,14 @@ from project_report.paper.models import ExtractedPage, ExtractedPaper
 
 def test_cleaner_removes_repeated_headers_and_dehyphenates() -> None:
     pages = [
-        "JOURNAL HEADER\nA robust optimiza-\ntion method.",
-        "JOURNAL HEADER\nThe method improves stability.",
+        "JOURNAL HEADER\nA robust optimiza-\ntion method.\nCONFIDENTIAL",
+        "JOURNAL HEADER\nThe method improves stability.\nCONFIDENTIAL",
     ]
 
     cleaned = clean_pages(pages)
 
     assert "JOURNAL HEADER" not in cleaned
+    assert "CONFIDENTIAL" not in cleaned
     assert "optimization" in cleaned
 
 
@@ -67,6 +68,34 @@ def test_cleaner_preserves_identical_numeric_evidence_at_bottom_boundary() -> No
     cleaned = clean_pages(pages)
 
     assert cleaned.split().count("42") == 2
+
+
+def test_cleaner_preserves_numeric_bearing_efficiency_at_top_boundary() -> None:
+    pages = [
+        "Efficiency 95 percent\nAlpha context\nAlpha method\nAlpha evidence\nAlpha result\nAlpha constraint\nAlpha close",
+        "Efficiency 96 percent\nBeta context\nBeta method\nBeta evidence\nBeta result\nBeta constraint\nBeta close",
+    ]
+
+    cleaned = clean_pages(pages)
+
+    assert "Efficiency 95 percent" in cleaned
+    assert "Efficiency 96 percent" in cleaned
+
+
+def test_cleaner_preserves_numeric_bearing_metadata_at_bottom_boundary() -> None:
+    pages = [
+        "Alpha context\nAlpha method\nAlpha evidence\nAlpha result\nExperiment 1\nYear 2024\nIdentifier 9001",
+        "Beta context\nBeta method\nBeta evidence\nBeta result\nExperiment 2\nYear 2025\nIdentifier 9002",
+    ]
+
+    cleaned = clean_pages(pages)
+
+    assert "Experiment 1" in cleaned
+    assert "Experiment 2" in cleaned
+    assert "Year 2024" in cleaned
+    assert "Year 2025" in cleaned
+    assert "Identifier 9001" in cleaned
+    assert "Identifier 9002" in cleaned
 
 
 def test_cleaner_removes_standalone_boundary_pagination_separately() -> None:

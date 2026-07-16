@@ -11,6 +11,10 @@ from project_report.paper.models import CleanedPage, CleanedPaper, ExtractedPape
 
 BOUNDARY_LINE_COUNT = 3
 _STANDALONE_LINE_NUMBER = re.compile(r"^\s*\d{1,4}\s*$")
+_FORMATTED_PAGINATION = re.compile(
+    r"^page\s+(?P<page>\d+)\s+of\s+(?P<total>\d+)$",
+    re.IGNORECASE,
+)
 _LINE_BREAK_HYPHEN = re.compile(
     r"(?P<prefix>[A-Za-z]{2,})-\s*\n\s*(?P<continuation>[a-z][A-Za-z]*)"
 )
@@ -43,10 +47,11 @@ def _boundary_key(line: str) -> str:
     if _STANDALONE_LINE_NUMBER.fullmatch(line):
         # Dedicated sequence rules exclusively decide whether pure numerics are noise.
         return ""
-    lowered = line.casefold()
-    lowered = re.sub(r"\d+", "#", lowered)
-    lowered = re.sub(r"\s+", " ", lowered)
-    return lowered.strip(" -–—|•")
+    normalized = re.sub(r"\s+", " ", line.casefold()).strip(" -–—|•")
+    pagination = _FORMATTED_PAGINATION.fullmatch(normalized)
+    if pagination:
+        return f"page # of {pagination.group('total')}"
+    return normalized
 
 
 def _repeated_boundary_keys(page_lines: Sequence[list[str]]) -> tuple[set[str], set[str]]:
