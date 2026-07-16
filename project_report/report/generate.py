@@ -39,6 +39,15 @@ _SECTION_CONTRACTS: Mapping[str, tuple[str, type[BaseSection]]] = {
 }
 
 
+def section_model_for_id(section_id: str) -> type[BaseSection]:
+    """Return the frozen typed model for one report section identifier."""
+
+    try:
+        return _SECTION_CONTRACTS[section_id][1]
+    except KeyError as exc:
+        raise ValueError(f"unknown report section: {section_id}") from exc
+
+
 def generate_section(
     section_id: str,
     context: Mapping[str, object] | BaseModel,
@@ -183,6 +192,7 @@ __all__ = [
     "generate_section",
     "invoke_model_client",
     "parse_model_object",
+    "section_model_for_id",
     "validation_context_from_frozen_inputs",
     "validate_schema_object_shape",
 ]

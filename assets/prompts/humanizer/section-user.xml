@@ -1,0 +1,5 @@
+<humanizer_section_request>
+  <instruction>Rewrite only the prose inside the section object supplied in the user JSON payload.</instruction>
+  <instruction>Obey the supplied schema, selected language, primary organization, fact ID authority, quantitative authority, word target, and pronoun policy as frozen constraints.</instruction>
+  <instruction>Return one complete schema-matching JSON object and no wrapper text.</instruction>
+</humanizer_section_request>

@@ -28,6 +28,19 @@ _WRITING_STRATEGY_FIELDS: Final[frozenset[str]] = frozenset(
     }
 )
 
+_HUMANIZER_INPUT_KEYS: Final[frozenset[str]] = frozenset(
+    {
+        "allowed_fact_ids",
+        "allowed_quantitative_claims",
+        "primary_organization",
+        "pronoun_policy",
+        "schema",
+        "section",
+        "selected_language",
+        "word_target",
+    }
+)
+
 _RESERVED_PRESENTATION_KEYS: Final[Mapping[str, str]] = {
     "body_column_mode": "body_column_mode",
     "css": "css",
@@ -110,6 +123,10 @@ def validate_prompt_variables(
     if missing:
         raise PromptVariableError(f"missing prompt variables: {missing}")
 
+    if spec.prompt_id == "report.humanizer.section.v1":
+        _validate_humanizer_variables(variables)
+        return
+
     _validate_writing_strategy(variables["writing_strategy"])
 
     forbidden = sorted(_find_legacy_presentation_controls(variables))
@@ -117,6 +134,40 @@ def validate_prompt_variables(
         raise PromptVariableError(
             f"visual presentation controls are not allowed in content prompts: {forbidden}"
         )
+
+
+def _validate_humanizer_variables(variables: Mapping[str, object]) -> None:
+    actual_keys = frozenset(variables)
+    if actual_keys != _HUMANIZER_INPUT_KEYS:
+        raise PromptVariableError(
+            "humanizer prompt variables must use the exact frozen input keys: "
+            f"{sorted(_HUMANIZER_INPUT_KEYS)}"
+        )
+    if variables["selected_language"] != "English":
+        raise PromptVariableError("humanizer selected_language must be 'English'")
+    primary_organization = variables["primary_organization"]
+    if not isinstance(primary_organization, str) or not primary_organization.strip():
+        raise PromptVariableError("humanizer primary_organization must be non-empty")
+    word_target = variables["word_target"]
+    if isinstance(word_target, bool) or not isinstance(word_target, int) or word_target < 0:
+        raise PromptVariableError(
+            "humanizer word_target must be a non-negative integer"
+        )
+    if not isinstance(variables["section"], Mapping):
+        raise PromptVariableError("humanizer section must be a JSON object")
+    if not isinstance(variables["schema"], Mapping):
+        raise PromptVariableError("humanizer schema must be a JSON object")
+    for field_name in ("allowed_fact_ids", "allowed_quantitative_claims"):
+        value = variables[field_name]
+        if not isinstance(value, Sequence) or isinstance(value, (str, bytes, bytearray)):
+            raise PromptVariableError(f"humanizer {field_name} must be an array")
+        if any(not isinstance(item, str) for item in value):
+            raise PromptVariableError(
+                f"humanizer {field_name} must contain only strings"
+            )
+    pronoun_policy = variables["pronoun_policy"]
+    if not isinstance(pronoun_policy, str) or not pronoun_policy.strip():
+        raise PromptVariableError("humanizer pronoun_policy must be non-empty")
 
 
 def _validate_writing_strategy(value: object) -> None:
