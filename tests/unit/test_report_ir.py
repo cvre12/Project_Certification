@@ -1716,6 +1716,31 @@ def test_visible_text_rejects_additional_source_artifact_bypasses(
     assert expected_code in validate_visible_text(artifact_text).error_codes
 
 
+@pytest.mark.parametrize(
+    "artifact_text",
+    (
+        "The study presents the method.",
+        "The study proposed the method.",
+        "The study demonstrates the method.",
+        "The study examined the method.",
+        "The study introduces the method.",
+        "The study explained the method.",
+        "The study defines the method.",
+        "The study documented the method.",
+        "The study observes the method.",
+        "The study identified the method.",
+        "The study analyzes the method.",
+        "The study evaluated the method.",
+    ),
+)
+def test_visible_text_rejects_extended_source_reporting_verbs(
+    artifact_text: str,
+) -> None:
+    assert "SOURCE_ATTRIBUTION_FORBIDDEN" in validate_visible_text(
+        artifact_text
+    ).error_codes
+
+
 def test_report_rejects_prohibited_author_surname_only() -> None:
     report = _report().model_copy(
         update={

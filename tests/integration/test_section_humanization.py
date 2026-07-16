@@ -754,6 +754,56 @@ def test_humanizer_preserves_ordered_factual_relation_words(
 
 
 @pytest.mark.parametrize(
+    ("original", "rewritten"),
+    (
+        (
+            "The controller validates the system.",
+            "The controller validates the system?",
+        ),
+        (
+            "The controller validates the system.",
+            "The controller validates the system!",
+        ),
+        (
+            "The controller validates the system",
+            "The controller validates the system?",
+        ),
+        (
+            "The controller validates input, and the module validates output.",
+            "The controller validates input; and the module validates output.",
+        ),
+        (
+            "The controller validates input: the module rejects output.",
+            "The controller validates input, the module rejects output.",
+        ),
+    ),
+)
+def test_humanizer_preserves_sentence_mode_and_punctuation_attachment(
+    original: str,
+    rewritten: str,
+    conclusion_schema: dict[str, object],
+    report_validation_context: ReportValidationContext,
+    entity_recognizer: EntityRecognizer,
+) -> None:
+    section = ConclusionSection(
+        section_title="Conclusion",
+        paragraphs=(original,),
+        numbered_items=(),
+        used_fact_ids=(),
+    )
+
+    with pytest.raises(SectionHumanizationError, match="PUNCTUATION_CHANGED"):
+        _humanize(
+            section,
+            conclusion_schema,
+            report_validation_context,
+            entity_recognizer,
+            RecordingModelClient(response=_response(rewritten)),
+            word_target=len(rewritten.rstrip(".?!").replace(",", "").replace(";", "").replace(":", "").split()),
+        )
+
+
+@pytest.mark.parametrize(
     "filler",
     ("Actually", "Additionally", "Clearly", "Notably"),
 )
@@ -769,6 +819,48 @@ def test_humanizer_rejects_style_filler_insertion(
     with pytest.raises(SectionHumanizationError, match="STYLE_FILLER_ADDED"):
         _humanize(
             conclusion_section,
+            conclusion_schema,
+            report_validation_context,
+            entity_recognizer,
+            RecordingModelClient(response=_response(rewritten)),
+            word_target=6,
+        )
+
+
+@pytest.mark.parametrize(
+    ("original", "rewritten"),
+    (
+        (
+            "Clearly, the controller validates the system.",
+            "The clearly controller validates the system.",
+        ),
+        (
+            "The controller clearly validates the system.",
+            "The clearly controller validates the system.",
+        ),
+        (
+            "The controller, clearly, validates the system.",
+            "The controller clearly, validates the system.",
+        ),
+    ),
+)
+def test_humanizer_rejects_style_filler_surface_movement(
+    original: str,
+    rewritten: str,
+    conclusion_schema: dict[str, object],
+    report_validation_context: ReportValidationContext,
+    entity_recognizer: EntityRecognizer,
+) -> None:
+    section = ConclusionSection(
+        section_title="Conclusion",
+        paragraphs=(original,),
+        numbered_items=(),
+        used_fact_ids=(),
+    )
+
+    with pytest.raises(SectionHumanizationError, match="STYLE_FILLER_ADDED"):
+        _humanize(
+            section,
             conclusion_schema,
             report_validation_context,
             entity_recognizer,
@@ -827,6 +919,33 @@ def test_humanizer_rejects_dangerous_nominalization_neighbors(
         )
 
 
+@pytest.mark.parametrize(
+    "rewritten",
+    (
+        "Controller the performs validation of system the.",
+        "The the controller performs validation of the system.",
+        "The controller performs the validation of the system.",
+        "Controller performs validation of the system the.",
+    ),
+)
+def test_humanizer_rejects_invalid_nominalization_article_grammar(
+    rewritten: str,
+    conclusion_section: ConclusionSection,
+    conclusion_schema: dict[str, object],
+    report_validation_context: ReportValidationContext,
+    entity_recognizer: EntityRecognizer,
+) -> None:
+    with pytest.raises(SectionHumanizationError, match="FACT_CONTENT_CHANGED"):
+        _humanize(
+            conclusion_section,
+            conclusion_schema,
+            report_validation_context,
+            entity_recognizer,
+            RecordingModelClient(response=_response(rewritten)),
+            word_target=len(rewritten.removesuffix(".").split()),
+        )
+
+
 def test_humanizer_rejects_person_outside_frozen_name_authority(
     conclusion_section: ConclusionSection,
     conclusion_schema: dict[str, object],
@@ -871,6 +990,51 @@ def test_humanizer_rejects_deterministic_source_attribution_forms(
             RecordingModelClient(response=_response(rewritten)),
             word_target=len(rewritten.replace(",", "").replace(".", "").split()),
         )
+
+
+@pytest.mark.parametrize(
+    "attribution",
+    (
+        "The study presents the method.",
+        "The study proposed the method.",
+        "The study demonstrates the method.",
+        "The study examined the method.",
+        "The study introduces the method.",
+        "The study explained the method.",
+        "The study defines the method.",
+        "The study documented the method.",
+        "The study observes the method.",
+        "The study identified the method.",
+        "The study analyzes the method.",
+        "The study evaluated the method.",
+    ),
+)
+def test_humanizer_preflight_rejects_extended_source_reporting_verbs(
+    attribution: str,
+    conclusion_schema: dict[str, object],
+    report_validation_context: ReportValidationContext,
+    entity_recognizer: EntityRecognizer,
+) -> None:
+    section = ConclusionSection(
+        section_title="Conclusion",
+        paragraphs=(attribution,),
+        numbered_items=(),
+        used_fact_ids=(),
+    )
+    client = RecordingModelClient(response=_response(attribution))
+
+    with pytest.raises(
+        SectionHumanizationError, match="SOURCE_ATTRIBUTION_FORBIDDEN"
+    ):
+        _humanize(
+            section,
+            conclusion_schema,
+            report_validation_context,
+            entity_recognizer,
+            client,
+            word_target=len(attribution.removesuffix(".").split()),
+        )
+    assert client.prompts == []
 
 
 def test_humanizer_does_not_treat_report_as_attribution_in_technical_context(

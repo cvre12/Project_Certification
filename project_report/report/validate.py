@@ -395,20 +395,36 @@ _NUMBERING_PREFIX_PATTERN: Final[re.Pattern[str]] = re.compile(
     r"^\s*(?:\(?\d{1,2}[.)]|[A-Za-z][.)])\s+",
     re.MULTILINE,
 )
+_SOURCE_NOUN_BODY: Final[str] = (
+    r"(?:study|research|paper|article|publication|source document|report|findings)"
+)
+_SOURCE_ATTRIBUTION_VERB_BODY: Final[str] = (
+    r"(?:conclud(?:e|es|ed|ing)|describ(?:e|es|ed|ing)|"
+    r"establish(?:es|ed|ing)?|finds?|found|finding|"
+    r"indicat(?:e|es|ed|ing)|report(?:s|ed|ing)?|show(?:s|ed|ing)?|"
+    r"stat(?:e|es|ed|ing)|suggest(?:s|ed|ing)?|"
+    r"present(?:s|ed|ing)?|propos(?:e|es|ed|ing)|"
+    r"demonstrat(?:e|es|ed|ing)|examin(?:e|es|ed|ing)|"
+    r"introduc(?:e|es|ed|ing)|explain(?:s|ed|ing)?|"
+    r"defin(?:e|es|ed|ing)|document(?:s|ed|ing)?|"
+    r"observ(?:e|es|ed|ing)|identif(?:y|ies|ied|ying)|"
+    r"analyz(?:e|es|ed|ing)|evaluat(?:e|es|ed|ing))"
+)
+_SOURCE_ATTRIBUTION_PATTERN: Final[re.Pattern[str]] = re.compile(
+    rf"\b(?:according\s+to(?:\s+(?:(?:a|the)\s+)?{_SOURCE_NOUN_BODY})?|"
+    rf"prior\s+research|"
+    rf"(?:the|this|a|our)\s+{_SOURCE_NOUN_BODY}\s+"
+    rf"{_SOURCE_ATTRIBUTION_VERB_BODY}|"
+    rf"(?:the\s+)?(?:authors?|researchers?|scholars?)\s+"
+    rf"{_SOURCE_ATTRIBUTION_VERB_BODY}|"
+    rf"{_SOURCE_NOUN_BODY}\s+by\b|"
+    rf"{_SOURCE_NOUN_BODY}\s+{_SOURCE_ATTRIBUTION_VERB_BODY})\b",
+    re.IGNORECASE,
+)
 _SOURCE_ARTIFACT_PATTERNS: Final[tuple[tuple[str, re.Pattern[str]], ...]] = (
     (
         "SOURCE_ATTRIBUTION_FORBIDDEN",
-        re.compile(
-            r"\b(?:according\s+to\s+(?:(?:a|the)\s+)?(?:study|research)|"
-            r"prior\s+research|"
-            r"(?:the|this|a|our)\s+(?:paper|article|publication|source document|study)\s+"
-            r"(?:conclud(?:e|es|ed)|describ(?:e|es|ed)|establish(?:es|ed)?|"
-            r"finds?|found|indicat(?:e|es|ed)|report(?:s|ed)?|show(?:s|ed)?|"
-            r"stat(?:e|es|ed)|suggest(?:s|ed)?)|"
-            r"(?:the\s+)?(?:authors?|researchers?|scholars?)\s+"
-            r"(?:reported|described|found|concluded|proposed|demonstrated))\b",
-            re.I,
-        ),
+        _SOURCE_ATTRIBUTION_PATTERN,
     ),
     (
         "CITATION_FORBIDDEN",
@@ -533,6 +549,12 @@ def validate_visible_text(
                 )
             )
     return ValidationReport(issues=_deduplicate_issues(issues))
+
+
+def contains_source_attribution(text: str) -> bool:
+    """Return whether visible text contains deterministic source attribution."""
+
+    return bool(_SOURCE_ATTRIBUTION_PATTERN.search(text))
 
 
 def _contains_future_modal(text: str) -> bool:
@@ -1460,6 +1482,7 @@ __all__ = [
     "ValidationReport",
     "WORD_TARGET_TOLERANCE",
     "collect_visible_text",
+    "contains_source_attribution",
     "quantitative_tokens",
     "validation_context_from_frozen_inputs",
     "validate_personal_pronouns",

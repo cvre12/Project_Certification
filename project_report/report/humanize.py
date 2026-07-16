@@ -4,6 +4,7 @@ import re
 import unicodedata
 from collections import Counter
 from collections.abc import Collection, Iterable, Mapping
+from dataclasses import dataclass
 from typing import Literal
 
 from pydantic import BaseModel, ValidationError
@@ -23,6 +24,7 @@ from project_report.report.models import BaseSection
 from project_report.report.validate import (
     ReportValidationContext,
     collect_visible_text,
+    contains_source_attribution,
     quantitative_tokens,
     validate_section,
 )
@@ -58,6 +60,15 @@ _HUMANIZER_STYLE_FILLERS = frozenset(
         "notably",
     }
 )
+_STRUCTURAL_PUNCTUATION = frozenset(",;:!?()[]{}.")
+
+
+@dataclass(frozen=True, slots=True)
+class _SurfaceToken:
+    value: str
+    start: int
+    end: int
+    lexical: bool
 _HUMANIZER_SPEC = PromptSpec(
     prompt_id="report.humanizer.section.v1",
     source_nodes=(),
@@ -428,6 +439,7 @@ def _validate_fact_content_anchors(
         zip(original_values, replacement_values, strict=True)
     ):
         _validate_style_filler_subset(original_text, replacement_text, index)
+        _validate_punctuation_signature(original_text, replacement_text, index)
         if _fact_signature(replacement_text) != _fact_signature(original_text):
             _fail(
                 "FACT_CONTENT_CHANGED",
@@ -449,15 +461,125 @@ def _validate_style_filler_subset(
         )
 
 
-def _style_filler_signatures(text: str) -> tuple[tuple[str, int], ...]:
-    factual_position = 0
-    signatures: list[tuple[str, int]] = []
-    for token in _lexical_tokens(text):
-        if token in _HUMANIZER_STYLE_FILLERS:
-            signatures.append((token, factual_position))
-        elif token not in _IGNORABLE_ARTICLES:
-            factual_position += 1
+def _style_filler_signatures(
+    text: str,
+) -> tuple[tuple[str, int, str, str, str, str], ...]:
+    tokens = _surface_tokens(text)
+    signatures: list[tuple[str, int, str, str, str, str]] = []
+    for index, token in enumerate(tokens):
+        if not token.lexical or token.value not in _HUMANIZER_STYLE_FILLERS:
+            continue
+        lexical_position = sum(
+            1
+            for previous in tokens[:index]
+            if previous.lexical
+            and previous.value not in _HUMANIZER_STYLE_FILLERS
+        )
+        left_lexical = _nearest_lexical(tokens, index, step=-1)
+        right_lexical = _nearest_lexical(tokens, index, step=1)
+        left_surface = tokens[index - 1].value if index else "<START>"
+        right_surface = (
+            tokens[index + 1].value if index + 1 < len(tokens) else "<END>"
+        )
+        signatures.append(
+            (
+                token.value,
+                lexical_position,
+                left_lexical,
+                right_lexical,
+                left_surface,
+                right_surface,
+            )
+        )
     return tuple(signatures)
+
+
+def _nearest_lexical(
+    tokens: tuple[_SurfaceToken, ...],
+    index: int,
+    *,
+    step: int,
+) -> str:
+    cursor = index + step
+    while 0 <= cursor < len(tokens):
+        candidate = tokens[cursor]
+        if candidate.lexical and candidate.value not in _HUMANIZER_STYLE_FILLERS:
+            return candidate.value
+        cursor += step
+    return "<START>" if step < 0 else "<END>"
+
+
+def _validate_punctuation_signature(
+    original_text: str,
+    replacement_text: str,
+    visible_index: int,
+) -> None:
+    if _punctuation_signature(replacement_text) != _punctuation_signature(
+        original_text
+    ):
+        _fail(
+            "PUNCTUATION_CHANGED",
+            f"visible string {visible_index} changed sentence mode or punctuation attachment",
+        )
+
+
+def _punctuation_signature(
+    text: str,
+) -> tuple[str, tuple[tuple[str, int, str, str], ...]]:
+    tokens = _tokens_without_fillers_and_attached_commas(text)
+    terminal = ""
+    if tokens and not tokens[-1].lexical and tokens[-1].value in {".", "?", "!"}:
+        terminal = tokens[-1].value
+        tokens = tokens[:-1]
+    events: list[tuple[str, int, str, str]] = []
+    for index, token in enumerate(tokens):
+        if token.lexical or token.value not in _STRUCTURAL_PUNCTUATION:
+            continue
+        lexical_position = sum(1 for previous in tokens[:index] if previous.lexical)
+        events.append(
+            (
+                token.value,
+                lexical_position,
+                _nearest_lexical(tokens, index, step=-1),
+                _nearest_lexical(tokens, index, step=1),
+            )
+        )
+    return terminal, tuple(events)
+
+
+def _tokens_without_fillers_and_attached_commas(
+    text: str,
+) -> tuple[_SurfaceToken, ...]:
+    tokens = _surface_tokens(text)
+    removed: set[int] = set()
+    for index, token in enumerate(tokens):
+        if not token.lexical or token.value not in _HUMANIZER_STYLE_FILLERS:
+            continue
+        removed.add(index)
+        next_index = index + 1
+        if (
+            next_index < len(tokens)
+            and tokens[next_index].value == ","
+            and text[token.end : tokens[next_index].start] == ""
+        ):
+            removed.add(next_index)
+    return tuple(token for index, token in enumerate(tokens) if index not in removed)
+
+
+def _surface_tokens(text: str) -> tuple[_SurfaceToken, ...]:
+    normalized = unicodedata.normalize("NFKC", text).casefold()
+    pattern = re.compile(
+        r"(?P<lexical>[^\W_]+(?:['’][^\W_]+)?)|(?P<punct>[.,;:!?()\[\]{}])"
+    )
+    return tuple(
+        _SurfaceToken(
+            value=match.group(0),
+            start=match.start(),
+            end=match.end(),
+            lexical=match.lastgroup == "lexical",
+        )
+        for match in pattern.finditer(normalized)
+    )
 
 
 def _fact_signature(text: str) -> tuple[str, ...]:
@@ -507,14 +629,16 @@ def _find_exact_subsequence(
 
 
 def _strict_single_noun_anchor(tokens: tuple[str, ...]) -> str | None:
-    without_article = tuple(
-        token for token in tokens if token not in _IGNORABLE_ARTICLES
-    )
-    if len(without_article) != 1 or without_article[0].isdecimal():
-        return None
-    if len(tokens) - len(without_article) > 1:
-        return None
-    return without_article[0]
+    if len(tokens) == 1 and tokens[0] not in _IGNORABLE_ARTICLES:
+        return None if tokens[0].isdecimal() else tokens[0]
+    if (
+        len(tokens) == 2
+        and tokens[0] in _IGNORABLE_ARTICLES
+        and tokens[1] not in _IGNORABLE_ARTICLES
+        and not tokens[1].isdecimal()
+    ):
+        return tokens[1]
+    return None
 
 
 def _lexical_tokens(text: str) -> tuple[str, ...]:
@@ -625,18 +749,7 @@ def _nfkc_casefold_with_source_indices(text: str) -> tuple[str, tuple[int, ...]]
 
 
 def _validate_no_source_attribution(replacement_text: str) -> None:
-    source_noun = r"(?:study|research|paper|report|findings)"
-    attribution_verb = (
-        r"(?:conclud(?:e|es|ed)|describ(?:e|es|ed)|establish(?:es|ed)?|"
-        r"finds?|found|indicat(?:e|es|ed)|report(?:s|ed)?|show(?:s|ed)?|"
-        r"stat(?:e|es|ed)|suggest(?:s|ed)?)"
-    )
-    patterns = (
-        re.compile(r"\baccording\s+to\b", re.IGNORECASE),
-        re.compile(rf"\b{source_noun}\s+by\b", re.IGNORECASE),
-        re.compile(rf"\b{source_noun}\s+{attribution_verb}\b", re.IGNORECASE),
-    )
-    if any(pattern.search(replacement_text) for pattern in patterns):
+    if contains_source_attribution(replacement_text):
         _fail(
             "SOURCE_ATTRIBUTION_FORBIDDEN",
             "section text contains deterministic source-attribution language",
