@@ -276,6 +276,7 @@ def test_concurrent_differing_writes_cannot_replace_the_winner(
             task_id="task-3-concurrent",
         ),
     )
+    (store.run_root / "business").mkdir()
     barrier = Barrier(2)
     real_publish = artifact_module._publish_no_clobber
 
