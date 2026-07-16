@@ -47,6 +47,28 @@ def test_cleaner_preserves_unique_standalone_measurements_and_identifiers() -> N
     assert "9001" in cleaned
 
 
+def test_cleaner_preserves_identical_numeric_evidence_at_top_boundary() -> None:
+    pages = [
+        "2024\nAlpha context\nAlpha method\nAlpha evidence\nAlpha result\nAlpha constraint\nAlpha close",
+        "2024\nBeta context\nBeta method\nBeta evidence\nBeta result\nBeta constraint\nBeta close",
+    ]
+
+    cleaned = clean_pages(pages)
+
+    assert cleaned.split().count("2024") == 2
+
+
+def test_cleaner_preserves_identical_numeric_evidence_at_bottom_boundary() -> None:
+    pages = [
+        "Alpha context\nAlpha method\nAlpha evidence\nAlpha result\nAlpha constraint\nAlpha close\n42",
+        "Beta context\nBeta method\nBeta evidence\nBeta result\nBeta constraint\nBeta close\n42",
+    ]
+
+    cleaned = clean_pages(pages)
+
+    assert cleaned.split().count("42") == 2
+
+
 def test_cleaner_removes_standalone_boundary_pagination_separately() -> None:
     pages = [
         "Alpha heading\nAlpha context\nAlpha method\nAlpha evidence\nAlpha result\nAlpha conclusion\n1",

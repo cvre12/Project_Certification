@@ -41,7 +41,8 @@ def _visible_lines(text: str) -> list[str]:
 
 def _boundary_key(line: str) -> str:
     if _STANDALONE_LINE_NUMBER.fullmatch(line):
-        return line.strip()
+        # Dedicated sequence rules exclusively decide whether pure numerics are noise.
+        return ""
     lowered = line.casefold()
     lowered = re.sub(r"\d+", "#", lowered)
     lowered = re.sub(r"\s+", " ", lowered)
