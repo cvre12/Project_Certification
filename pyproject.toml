@@ -16,6 +16,11 @@ test = [
   "hypothesis>=6,<7",
 ]
 
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["project_report*"]
+namespaces = false
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
