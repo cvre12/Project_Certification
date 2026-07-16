@@ -202,6 +202,87 @@ Result: exit code 0 with no whitespace errors.
 - The restricted repair contract cannot verify report-level errors whose necessary frozen context is intentionally excluded. Those codes fail closed before model invocation and must be repaired by a higher-level operation that can supply an authorized validator context.
 - No Task 9+ style selection, Typst rendering, page layout, PDF generation, or end-to-end orchestration was added.
 
+## Final-package review hardening after commit 0debb20
+
+### Scope and supersession
+
+This final-package review remained entirely inside Task 8. It added no Task 9 style selection, Typst, rendering, layout, PDF, or orchestration work.
+
+The JSON Schema statements in the earlier controller snapshot are superseded by this section. Runtime and schema validation now use the standards-conformant jsonschema Draft 2020-12 implementation, declared directly in pyproject.toml as jsonschema>=4.25,<5. The verification environment used jsonschema 4.25.1.
+
+The project-specific recursive prevalidation layer still rejects unknown keywords, limits references to resolvable local JSON Pointers, and visits every nested schema branch before instance validation.
+
+### Final-package RED/GREEN evidence
+
+Every production correction below was preceded by a minimal failing regression and an observed expected failure.
+
+1. Latin-script non-English text and repair routing:
+   - RED: French, Spanish, and German sentences produced no error; NON_ENGLISH_TEXT_FORBIDDEN and NON_ENGLISH_SCRIPT_FORBIDDEN were rejected by targeted repair before model invocation.
+   - GREEN: normalized deterministic lexical scoring rejects clearly dominant French/Spanish/German marker sets as NON_ENGLISH_TEXT_FORBIDDEN; English prose containing José García remains accepted. Both language codes are section-local repair codes and replacement content is rerun through the authoritative section validator.
+   - Focused result: 6 passed.
+2. Additional no-time bypasses:
+   - RED: Monday, 3 PM, 08:30, two hours, 30 minutes, for a week, every week, long-term, at present, FY25, 1990s, and coming months all escaped; an unchanged Monday repair was accepted.
+   - GREEN: weekday, clock, fiscal-period, decade, duration, recurrence, and relative-period grammar now produces DATE_FORBIDDEN. May controller, June valve, and spring mechanism remain allowed, and unchanged temporal repair fails.
+   - Focused result: 16 passed.
+3. Additional source artifacts:
+   - RED: According to a study, Prior research, manuscript, preprint, thesis, Published in Nature, Volume 12 Issue 3, Volume 12, Issue 3, compact E=mc², and authoritative author surname Doe escaped; unchanged repair also passed.
+   - GREEN: direct source/publication/formula patterns cover those forms, including optional volume/issue punctuation; prohibited author metadata derives a bounded surname fragment, and repair reruns the same visible-text checks.
+   - Focused result: 11 passed.
+4. Bare additional organizations:
+   - RED: Google, Acme, and IBM Research in organization-action contexts were accepted when the primary organization was Northbridge Systems.
+   - Final self-review RED: a valid TeamComposition with role_required false and member role None reached string tokenization and raised TypeError.
+   - GREEN: contextual capitalized-entity extraction now uses an explicit allowlist derived from the existing primary organization, document/section titles, team names and present roles, modules, and table headers, plus the existing bounded technical-entity/acronym rules. The three external entities are rejected while team names, optional roles, the exact primary organization, structural entities, and technical phrases remain accepted.
+   - Focused result: 29 passed.
+5. Quantity completeness and canonical equality:
+   - RED: $12 and €12 collapsed to bare 12; 3:1 and 3–5 ms split; twelve percent, a dozen, and third were not scanned.
+   - GREEN: one canonical scanner preserves currency prefixes, treats ratios/ranges as single tokens, normalizes word cardinals and ordinals, maps a dozen to 12, and keeps these tokens under the same frozen quantitative allowlist. All previously approved scientific notation, compound units, signs, fractions, and locale-grouped numbers remain supported.
+   - Focused result: 22 passed.
+6. Frozen-hash acquisition order:
+   - RED: a side-effectful Sequence mutated unrelated hashes while validation_errors was read before the baseline snapshot, so repair completed without detecting the change.
+   - GREEN: the stable snapshot is acquired before validation-error or other caller-controlled collection reads; requested-code derivation is inside the guarded try/finally; an additional pre-model comparison prevents invocation after payload-side mutation; the final comparison continues to cover response parsing and validation.
+   - Focused result: 4 passed.
+7. Draft 2020-12 equality and schema prevalidation:
+   - RED: True satisfied a numeric const of 1, [1, 1.0] passed uniqueItems, and an invalid patternProperties regex was accepted.
+   - GREEN: Draft202012Validator.check_schema and instance validation provide standards-conformant boolean/numeric equality, JSON numeric uniqueness, and regex/schema validation. The public JSONSchemaValidationError interface and established missing-field/size messages remain stable.
+   - Full section-generation result: 20 passed.
+8. Consolidated Task 8 behavior:
+   - The complete focused suite covers all eight final-package findings plus every previously approved Task 8 contract.
+   - Result: 211 passed in 1.69s.
+
+### Final-package verification
+
+Focused Task 8 command:
+
+    python -m pytest tests/unit/test_report_ir.py tests/integration/test_section_generation.py tests/integration/test_section_repair.py -v
+    211 passed in 1.69s
+
+Full repository command:
+
+    python -m pytest
+    715 passed in 39.95s
+
+Compilation and diff commands:
+
+    python -m compileall -q project_report tests
+    git diff --check
+
+Both exited 0. Git emitted only the repository's existing LF-to-CRLF working-copy notices; no whitespace errors were reported.
+
+Schema/runtime closure result:
+
+    schema closure: 5 static/runtime pairs + representative Draft 2020-12 payloads + ReportIR/TeamComposition/TeamMember(role=None)
+
+The closure script verified exact properties/required equality for all five static section schemas, additionalProperties false, representative payload validation through the new Draft 2020-12 path, and closed ReportIR, TeamComposition, and nested TeamMember schemas.
+
+### Final-package concerns
+
+- Latin-language detection is deliberately deterministic and bounded to high-signal English/French/Spanish/German lexical evidence; it is not a general NLP language detector. The threshold prevents accented person names alone from causing rejection.
+- Organization detection remains a deterministic contextual entity contract rather than general named-entity recognition. It fails closed for unallowlisted organization-like candidates in the covered organizational contexts while preserving explicit structural and technical allowlists.
+- Word-number scanning intentionally treats spelled cardinal/ordinal quantities as quantitative claims subject to frozen allowlist support.
+- Targeted repair still rejects report-level errors whose required context is intentionally absent from the exact six-key repair payload.
+- A global pip check reports two pre-existing environment conflicts outside this project's dependencies: mcp-server-fetch requires an older httpx, and pyinstaller excludes the installed pefile version. Project tests, compilation, schema closure, and diff validation are unaffected.
+- No Task 9 work was introduced.
+
 ## Controller review hardening after `ed99214`
 
 ### Reopened status
@@ -274,3 +355,9 @@ The final read-only re-review approved the stable snapshot with no remaining Cri
 - The in-repository JSON Schema validator deliberately implements and prevalidates a documented Draft-2020 assertion/applicator subset sufficient for project schemas and supplied repair schemas. Unknown keywords fail closed instead of being silently ignored; no undeclared third-party dependency was added.
 - Organization extraction remains a bounded deterministic entity contract rather than general-purpose NLP. Its exact allowlist, explicit entity forms, acronym context, and technical-laboratory exception are regression-covered for the controller's positive and negative cases.
 - The restricted repair API still cannot verify report-level context that is intentionally absent from its exact six-key payload. Such errors are rejected before model invocation rather than falsely marked repaired.
+
+## Final-package review conclusion
+
+The immediately preceding controller-review section is retained as historical evidence for commit ed99214 and snapshot 0debb20. Its stdlib-only JSON Schema and no-new-dependency statements are superseded by the final-package review evidence above.
+
+The delivered Task 8 state uses jsonschema>=4.25,<5 directly, passed the 211-test focused suite and 715-test full suite, passed compileall and diff validation, and passed the explicit five-schema/runtime closure check including TeamMember(role=None). All eight final-package Important findings have observed RED and GREEN evidence. No Task 9 work was introduced.

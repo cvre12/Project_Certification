@@ -420,6 +420,68 @@ def test_additional_organization_is_rejected() -> None:
 @pytest.mark.parametrize(
     "additional_entity",
     (
+        "Google supplies the result.",
+        "Acme validates the output.",
+        "IBM Research supports the review.",
+    ),
+)
+def test_visible_organization_rejects_bare_additional_entities(
+    additional_entity: str,
+) -> None:
+    report = _report().model_copy(
+        update={
+            "outcomes": _report().outcomes.model_copy(
+                update={"paragraphs": (additional_entity,)}
+            )
+        }
+    )
+
+    assert "ORGANIZATION_NAME_CHANGED" in validate_report_ir(
+        report, context=_context()
+    ).error_codes
+
+
+@pytest.mark.parametrize(
+    "allowed_entity_text",
+    (
+        "Iris Vale validates the output for Northbridge Systems.",
+        "The Validation Layer isolates bounded checks.",
+    ),
+)
+def test_visible_organization_allows_team_and_structural_entities(
+    allowed_entity_text: str,
+) -> None:
+    report = _report().model_copy(
+        update={
+            "technical_solution": _report().technical_solution.model_copy(
+                update={"paragraphs": (allowed_entity_text,)}
+            )
+        }
+    )
+
+    assert "ORGANIZATION_NAME_CHANGED" not in validate_report_ir(
+        report, context=_context()
+    ).error_codes
+
+
+def test_visible_organization_allowlist_handles_team_members_without_roles() -> None:
+    member = _team().members[0].model_copy(update={"role": None})
+    report = _report().model_copy(
+        update={
+            "team": _team().model_copy(
+                update={"role_required": False, "members": (member,)}
+            )
+        }
+    )
+
+    assert "ORGANIZATION_NAME_CHANGED" not in validate_report_ir(
+        report, context=_context()
+    ).error_codes
+
+
+@pytest.mark.parametrize(
+    "additional_entity",
+    (
         "Eastlake Research Institute supplies the method.",
         "Acme Labs validates the output.",
         "Regional Energy Agency funds the work.",
@@ -561,6 +623,30 @@ def test_visible_text_allows_latin_accents_symbols_and_technical_notation() -> N
 
 
 @pytest.mark.parametrize(
+    "foreign_sentence",
+    (
+        "Le projet améliore la validation du système.",
+        "El proyecto mejora la validación del sistema.",
+        "Das Projekt verbessert die Validierung des Systems.",
+    ),
+)
+def test_visible_text_rejects_non_english_latin_sentences(
+    foreign_sentence: str,
+) -> None:
+    result = validate_visible_text(foreign_sentence)
+
+    assert "NON_ENGLISH_TEXT_FORBIDDEN" in result.error_codes
+
+
+def test_visible_text_allows_accented_person_names_in_english_prose() -> None:
+    result = validate_visible_text(
+        "José García validates the bounded system with the review team."
+    )
+
+    assert "NON_ENGLISH_TEXT_FORBIDDEN" not in result.error_codes
+
+
+@pytest.mark.parametrize(
     "ordinary_text",
     (
         "The May controller validates permission before execution.",
@@ -607,6 +693,29 @@ def test_date_detection_avoids_common_technical_false_positives(
     ),
 )
 def test_no_time_policy_rejects_relative_chronological_and_duration_language(
+    temporal_text: str,
+) -> None:
+    assert "DATE_FORBIDDEN" in validate_visible_text(temporal_text).error_codes
+
+
+@pytest.mark.parametrize(
+    "temporal_text",
+    (
+        "The review starts Monday.",
+        "The review starts at 3 PM.",
+        "The review starts at 08:30.",
+        "The review lasts two hours.",
+        "The review lasts 30 minutes.",
+        "The review continues for a week.",
+        "The review occurs every week.",
+        "The design supports long-term monitoring.",
+        "The system is stable at present.",
+        "FY25 defines the target.",
+        "The platform reflects 1990s constraints.",
+        "The coming months expand validation.",
+    ),
+)
+def test_no_time_policy_rejects_additional_temporal_bypasses(
     temporal_text: str,
 ) -> None:
     assert "DATE_FORBIDDEN" in validate_visible_text(temporal_text).error_codes
@@ -702,6 +811,49 @@ def test_visible_text_rejects_strengthened_source_artifact_categories(
     assert expected_code in validate_visible_text(artifact_text).error_codes
 
 
+@pytest.mark.parametrize(
+    ("artifact_text", "expected_code"),
+    (
+        ("According to a study, the method remains bounded.", "SOURCE_ATTRIBUTION_FORBIDDEN"),
+        ("Prior research describes the method.", "SOURCE_ATTRIBUTION_FORBIDDEN"),
+        ("The manuscript describes the method.", "PUBLICATION_METADATA_FORBIDDEN"),
+        ("The preprint describes the method.", "PUBLICATION_METADATA_FORBIDDEN"),
+        ("The thesis describes the method.", "PUBLICATION_METADATA_FORBIDDEN"),
+        ("Published in Nature, the method remains bounded.", "PUBLICATION_METADATA_FORBIDDEN"),
+        ("Volume 12 Issue 3 describes the method.", "PUBLICATION_METADATA_FORBIDDEN"),
+        ("Volume 12, Issue 3 describes the method.", "PUBLICATION_METADATA_FORBIDDEN"),
+        ("E=mc² expresses the relationship.", "FORMULA_FORBIDDEN"),
+    ),
+)
+def test_visible_text_rejects_additional_source_artifact_bypasses(
+    artifact_text: str,
+    expected_code: str,
+) -> None:
+    assert expected_code in validate_visible_text(artifact_text).error_codes
+
+
+def test_report_rejects_prohibited_author_surname_only() -> None:
+    report = _report().model_copy(
+        update={
+            "conclusion": _report().conclusion.model_copy(
+                update={"paragraphs": ("Doe describes the bounded method.",)}
+            )
+        }
+    )
+    technical_facts = _technical_facts_with_prohibited().model_copy(
+        update={
+            "prohibited": _technical_facts_with_prohibited().prohibited.model_copy(
+                update={"authors": ("Ada Doe",)}
+            )
+        }
+    )
+
+    assert "PROHIBITED_SOURCE_CONTENT" in validate_report_ir(
+        report,
+        context=_context().model_copy(update={"technical_facts": technical_facts}),
+    ).error_codes
+
+
 def test_quantitative_allowlist_uses_exact_number_tokens_not_substrings() -> None:
     report = _report().model_copy(
         update={
@@ -777,6 +929,74 @@ def test_quantitative_tokens_preserve_complete_values_units_and_signs(
     expected_token: str,
 ) -> None:
     assert quantitative_tokens(text) == (expected_token,)
+
+
+@pytest.mark.parametrize(
+    ("text", "expected_token"),
+    (
+        ("The budget is $12.", "$12"),
+        ("The budget is €12.", "€12"),
+        ("The leverage ratio is 3:1.", "3:1"),
+        ("The supported range is 3–5 ms.", "3-5 ms"),
+        ("The result improves by twelve percent.", "12 percent"),
+        ("The batch contains a dozen.", "12"),
+        ("The third option remains bounded.", "3rd"),
+    ),
+)
+def test_quantitative_tokens_cover_currency_ratios_ranges_and_words(
+    text: str,
+    expected_token: str,
+) -> None:
+    assert quantitative_tokens(text) == (expected_token,)
+
+
+@pytest.mark.parametrize("currency_quantity", ("$12", "€12"))
+def test_currency_prefixed_quantity_does_not_equal_bare_allowlist_number(
+    currency_quantity: str,
+) -> None:
+    report = _report().model_copy(
+        update={
+            "technical_solution": _report().technical_solution.model_copy(
+                update={"paragraphs": (f"The unsupported budget is {currency_quantity}.",)}
+            )
+        }
+    )
+    context = _context().model_copy(update={"allowed_quantitative_claims": ("12",)})
+
+    assert "QUANTIFICATION_NOT_ALLOWED" in validate_report_ir(
+        report, context=context
+    ).error_codes
+
+
+def test_word_number_quantity_matches_canonical_numeric_allowlist() -> None:
+    report = _report().model_copy(
+        update={
+            "technical_solution": _report().technical_solution.model_copy(
+                update={"paragraphs": ("The result improves by twelve percent.",)}
+            )
+        }
+    )
+    context = _context().model_copy(
+        update={"allowed_quantitative_claims": ("12 percent",)}
+    )
+
+    assert "QUANTIFICATION_NOT_ALLOWED" not in validate_report_ir(
+        report, context=context
+    ).error_codes
+
+
+def test_a_dozen_is_scanned_and_requires_allowlist_support() -> None:
+    report = _report().model_copy(
+        update={
+            "technical_solution": _report().technical_solution.model_copy(
+                update={"paragraphs": ("The unsupported batch contains a dozen.",)}
+            )
+        }
+    )
+
+    assert "QUANTIFICATION_NOT_ALLOWED" in validate_report_ir(
+        report, context=_context()
+    ).error_codes
 
 
 @pytest.mark.parametrize(

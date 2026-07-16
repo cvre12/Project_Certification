@@ -1,6 +1,6 @@
 import hashlib
 import json
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterator, Mapping, Sequence
 
 import pytest
 
@@ -208,6 +208,24 @@ def test_repair_date_error_rejects_unchanged_relative_timeline_language() -> Non
         )
 
 
+def test_repair_date_error_rejects_unchanged_temporal_bypass_language() -> None:
+    section = _section().model_copy(
+        update={"paragraphs": ("The review starts Monday.",)}
+    )
+
+    with pytest.raises(SectionRepairValidationError, match="DATE_FORBIDDEN"):
+        repair_section(
+            failing_section=section,
+            schema=TechnicalSolutionSection.model_json_schema(),
+            allowed_fact_ids=("fact-001",),
+            frozen_strategy=_strategy(),
+            word_target=6,
+            validation_errors=("DATE_FORBIDDEN",),
+            model_client=RepairClient(section.model_dump(mode="json")),
+            unrelated_frozen_hashes={"request": "a" * 64},
+        )
+
+
 def test_repair_reruns_applicable_source_attribution_checks() -> None:
     section = _section().model_copy(
         update={"paragraphs": ("This study reports bounded validation.",)}
@@ -226,6 +244,63 @@ def test_repair_reruns_applicable_source_attribution_checks() -> None:
             model_client=RepairClient(section.model_dump(mode="json")),
             unrelated_frozen_hashes={"request": "a" * 64},
         )
+
+
+def test_repair_reruns_additional_source_attribution_checks() -> None:
+    section = _section().model_copy(
+        update={
+            "paragraphs": (
+                "According to a study, validation remains bounded.",
+            )
+        }
+    )
+
+    with pytest.raises(
+        SectionRepairValidationError, match="SOURCE_ATTRIBUTION_FORBIDDEN"
+    ):
+        repair_section(
+            failing_section=section,
+            schema=TechnicalSolutionSection.model_json_schema(),
+            allowed_fact_ids=("fact-001",),
+            frozen_strategy=_strategy(),
+            word_target=9,
+            validation_errors=("SOURCE_ATTRIBUTION_FORBIDDEN",),
+            model_client=RepairClient(section.model_dump(mode="json")),
+            unrelated_frozen_hashes={"request": "a" * 64},
+        )
+
+
+@pytest.mark.parametrize(
+    ("paragraph", "error_code"),
+    (
+        (
+            "Le projet améliore la validation du système.",
+            "NON_ENGLISH_TEXT_FORBIDDEN",
+        ),
+        (
+            "Проект проверяет систему.",
+            "NON_ENGLISH_SCRIPT_FORBIDDEN",
+        ),
+    ),
+)
+def test_repair_accepts_section_local_language_error_codes(
+    paragraph: str,
+    error_code: str,
+) -> None:
+    section = _section().model_copy(update={"paragraphs": (paragraph,)})
+
+    replacement = repair_section(
+        failing_section=section,
+        schema=TechnicalSolutionSection.model_json_schema(),
+        allowed_fact_ids=("fact-001",),
+        frozen_strategy=_strategy(),
+        word_target=7,
+        validation_errors=(error_code,),
+        model_client=RepairClient(_valid_response()),
+        unrelated_frozen_hashes={"request": "a" * 64},
+    )
+
+    assert replacement.paragraphs == ("The validation boundary remains explicit.",)
 
 
 class MutatingMapping(dict[str, object]):
@@ -317,6 +392,44 @@ def test_frozen_hash_guard_fails_closed_for_side_effectful_snapshot_mappings() -
             frozen_strategy=_strategy(),
             word_target=7,
             validation_errors=("DATE_FORBIDDEN",),
+            model_client=client,
+            unrelated_frozen_hashes=hashes,
+        )
+
+    assert client.prompts == []
+
+
+class MutatingValidationErrors(Sequence[str]):
+    def __init__(self, mutate) -> None:
+        self._mutate = mutate
+        self._mutated = False
+
+    def __getitem__(self, index: int) -> str:
+        if index != 0:
+            raise IndexError(index)
+        if not self._mutated:
+            self._mutate()
+            self._mutated = True
+        return "DATE_FORBIDDEN"
+
+    def __len__(self) -> int:
+        return 1
+
+
+def test_frozen_hash_snapshot_precedes_validation_error_iteration() -> None:
+    hashes = {"request": "a" * 64, "team": "b" * 64}
+    client = RepairClient(_valid_response())
+
+    with pytest.raises(FrozenArtifactChangedError, match="team"):
+        repair_section(
+            failing_section=_section(),
+            schema=TechnicalSolutionSection.model_json_schema(),
+            allowed_fact_ids=("fact-001",),
+            frozen_strategy=_strategy(),
+            word_target=7,
+            validation_errors=MutatingValidationErrors(
+                lambda: hashes.__setitem__("team", "c" * 64)
+            ),
             model_client=client,
             unrelated_frozen_hashes=hashes,
         )

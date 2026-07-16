@@ -262,6 +262,27 @@ def test_json_schema_validator_accepts_boolean_composition_branches() -> None:
     validate_json_schema("x", {"anyOf": [False, {"type": "string"}]})
 
 
+def test_json_schema_const_distinguishes_booleans_from_numbers() -> None:
+    with pytest.raises(JSONSchemaValidationError):
+        validate_json_schema(True, {"const": 1})
+
+
+def test_json_schema_unique_items_uses_json_numeric_equality() -> None:
+    with pytest.raises(JSONSchemaValidationError):
+        validate_json_schema([1, 1.0], {"type": "array", "uniqueItems": True})
+
+
+def test_json_schema_prevalidates_pattern_properties_regexes() -> None:
+    with pytest.raises(JSONSchemaValidationError):
+        validate_json_schema(
+            {},
+            {
+                "type": "object",
+                "patternProperties": {"[": {"type": "string"}},
+            },
+        )
+
+
 def test_background_generation_consumes_both_frozen_background_strategies() -> None:
     background = _strategy().model_copy(
         update={

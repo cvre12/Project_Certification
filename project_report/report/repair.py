@@ -86,6 +86,8 @@ _SECTION_LOCAL_REPAIR_CODES = frozenset(
         "FORMULA_FORBIDDEN",
         "NUMBERING_FORBIDDEN",
         "NUMBERING_REQUIRED",
+        "NON_ENGLISH_SCRIPT_FORBIDDEN",
+        "NON_ENGLISH_TEXT_FORBIDDEN",
         "PATENT_FORBIDDEN",
         "PUBLICATION_METADATA_FORBIDDEN",
         "QUANTIFICATION_NOT_ALLOWED",
@@ -121,15 +123,17 @@ def repair_section(
 
     if isinstance(word_target, bool) or not isinstance(word_target, int) or word_target < 0:
         raise ValueError("word_target must be a non-negative integer")
-    requested_codes = frozenset(_error_code(error) for error in validation_errors)
-    unverifiable_codes = sorted(requested_codes - _SECTION_LOCAL_REPAIR_CODES)
-    if unverifiable_codes:
-        raise SectionRepairValidationError(
-            "targeted section repair cannot verify report-level errors without "
-            f"additional forbidden context: {unverifiable_codes}"
-        )
     before_hashes = _snapshot_frozen_hashes(unrelated_frozen_hashes)
     try:
+        requested_codes = frozenset(
+            _error_code(error) for error in validation_errors
+        )
+        unverifiable_codes = sorted(requested_codes - _SECTION_LOCAL_REPAIR_CODES)
+        if unverifiable_codes:
+            raise SectionRepairValidationError(
+                "targeted section repair cannot verify report-level errors without "
+                f"additional forbidden context: {unverifiable_codes}"
+            )
         allowed_id_set = set(allowed_fact_ids)
         payload: dict[str, object] = {
             "failing_section": failing_section.model_dump(mode="json"),
@@ -156,6 +160,10 @@ def repair_section(
             payload,
             response_schema=schema,
             validate_variables=False,
+        )
+        _assert_frozen_hashes_unchanged(
+            before_hashes,
+            unrelated_frozen_hashes,
         )
         response = invoke_model_client(model_client, prompt)
         replacement_payload = parse_model_object(response)
