@@ -401,7 +401,7 @@ _SOURCE_NOUN_BODY: Final[str] = (
 _SOURCE_ATTRIBUTION_VERB_BODY: Final[str] = (
     r"(?:conclud(?:e|es|ed|ing)|describ(?:e|es|ed|ing)|"
     r"establish(?:es|ed|ing)?|finds?|found|finding|"
-    r"indicat(?:e|es|ed|ing)|report(?:s|ed|ing)?|show(?:s|ed|ing)?|"
+    r"indicat(?:e|es|ed|ing)|report(?:s|ed|ing)?|show(?:s|ed|ing)?|shown|"
     r"stat(?:e|es|ed|ing)|suggest(?:s|ed|ing)?|"
     r"present(?:s|ed|ing)?|propos(?:e|es|ed|ing)|"
     r"demonstrat(?:e|es|ed|ing)|examin(?:e|es|ed|ing)|"
@@ -410,15 +410,23 @@ _SOURCE_ATTRIBUTION_VERB_BODY: Final[str] = (
     r"observ(?:e|es|ed|ing)|identif(?:y|ies|ied|ying)|"
     r"analyz(?:e|es|ed|ing)|evaluat(?:e|es|ed|ing))"
 )
+_SOURCE_ATTRIBUTION_AUXILIARY_BODY: Final[str] = (
+    r"(?:has|have|had|is|are|was|were|be|been|being|"
+    r"may|might|can|could|will|would|shall|should|must)"
+)
+_SOURCE_ATTRIBUTION_AUXILIARY_SEQUENCE: Final[str] = (
+    rf"(?:{_SOURCE_ATTRIBUTION_AUXILIARY_BODY}\s+){{0,3}}"
+)
 _SOURCE_ATTRIBUTION_PATTERN: Final[re.Pattern[str]] = re.compile(
     rf"\b(?:according\s+to(?:\s+(?:(?:a|the)\s+)?{_SOURCE_NOUN_BODY})?|"
     rf"prior\s+research|"
     rf"(?:the|this|a|our)\s+{_SOURCE_NOUN_BODY}\s+"
-    rf"{_SOURCE_ATTRIBUTION_VERB_BODY}|"
+    rf"{_SOURCE_ATTRIBUTION_AUXILIARY_SEQUENCE}{_SOURCE_ATTRIBUTION_VERB_BODY}|"
     rf"(?:the\s+)?(?:authors?|researchers?|scholars?)\s+"
-    rf"{_SOURCE_ATTRIBUTION_VERB_BODY}|"
+    rf"{_SOURCE_ATTRIBUTION_AUXILIARY_SEQUENCE}{_SOURCE_ATTRIBUTION_VERB_BODY}|"
     rf"{_SOURCE_NOUN_BODY}\s+by\b|"
-    rf"{_SOURCE_NOUN_BODY}\s+{_SOURCE_ATTRIBUTION_VERB_BODY})\b",
+    rf"{_SOURCE_NOUN_BODY}\s+{_SOURCE_ATTRIBUTION_AUXILIARY_SEQUENCE}"
+    rf"{_SOURCE_ATTRIBUTION_VERB_BODY})\b",
     re.IGNORECASE,
 )
 _SOURCE_ARTIFACT_PATTERNS: Final[tuple[tuple[str, re.Pattern[str]], ...]] = (

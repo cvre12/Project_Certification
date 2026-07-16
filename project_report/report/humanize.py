@@ -60,7 +60,10 @@ _HUMANIZER_STYLE_FILLERS = frozenset(
         "notably",
     }
 )
-_STRUCTURAL_PUNCTUATION = frozenset(",;:!?()[]{}.")
+_STRUCTURAL_PUNCTUATION = frozenset(
+    ",;:!?()[]{}.\"'“”‘’—–"
+) | frozenset({"--"})
+_DASH_PATTERN = re.compile(r"[—–]|(?<!\S)--(?!\S)")
 
 
 @dataclass(frozen=True, slots=True)
@@ -266,6 +269,7 @@ def _validate_inputs(
             f"{unauthorized_quantities}",
         )
     original_text = collect_visible_text(section)
+    _validate_no_forbidden_dash(original_text)
     _validate_no_source_attribution(original_text)
     _validate_no_source_metadata(original_text)
     _validate_no_prohibited_source_fragments(
@@ -316,6 +320,7 @@ def _validate_replacement(
 
     original_text = collect_visible_text(original)
     replacement_text = collect_visible_text(replacement)
+    _validate_no_forbidden_dash(replacement_text)
     _validate_primary_organization_mentions(
         original_text,
         replacement_text,
@@ -525,13 +530,14 @@ def _validate_punctuation_signature(
 
 def _punctuation_signature(
     text: str,
-) -> tuple[str, tuple[tuple[str, int, str, str], ...]]:
+) -> tuple[str, tuple[tuple[str, int, str, str, str], ...]]:
     tokens = _tokens_without_fillers_and_attached_commas(text)
+    quote_roles = _quote_roles(tokens)
     terminal = ""
     if tokens and not tokens[-1].lexical and tokens[-1].value in {".", "?", "!"}:
         terminal = tokens[-1].value
         tokens = tokens[:-1]
-    events: list[tuple[str, int, str, str]] = []
+    events: list[tuple[str, int, str, str, str]] = []
     for index, token in enumerate(tokens):
         if token.lexical or token.value not in _STRUCTURAL_PUNCTUATION:
             continue
@@ -542,6 +548,7 @@ def _punctuation_signature(
                 lexical_position,
                 _nearest_lexical(tokens, index, step=-1),
                 _nearest_lexical(tokens, index, step=1),
+                quote_roles.get(index, ""),
             )
         )
     return terminal, tuple(events)
@@ -567,19 +574,65 @@ def _tokens_without_fillers_and_attached_commas(
 
 
 def _surface_tokens(text: str) -> tuple[_SurfaceToken, ...]:
-    normalized = unicodedata.normalize("NFKC", text).casefold()
     pattern = re.compile(
-        r"(?P<lexical>[^\W_]+(?:['’][^\W_]+)?)|(?P<punct>[.,;:!?()\[\]{}])"
+        r"(?P<lexical>[^\W_]+(?:['’][^\W_]+)?)|"
+        r"(?P<spaced_dash>(?<!\S)--(?!\S))|"
+        r"(?P<dash>[—–])|"
+        r"(?P<quote>[\"'“”‘’])|"
+        r"(?P<punct>[.,;:!?()\[\]{}])"
     )
     return tuple(
         _SurfaceToken(
-            value=match.group(0),
+            value=(
+                unicodedata.normalize("NFKC", match.group(0)).casefold()
+                if match.lastgroup == "lexical"
+                else match.group(0)
+            ),
             start=match.start(),
             end=match.end(),
             lexical=match.lastgroup == "lexical",
         )
-        for match in pattern.finditer(normalized)
+        for match in pattern.finditer(text)
     )
+
+
+def _quote_roles(tokens: tuple[_SurfaceToken, ...]) -> dict[int, str]:
+    opening_to_closing = {"“": "”", "‘": "’"}
+    closing_to_opening = {closing: opening for opening, closing in opening_to_closing.items()}
+    straight_quotes = {"\"", "'"}
+    stack: list[tuple[str, int]] = []
+    roles: dict[int, str] = {}
+    for index, token in enumerate(tokens):
+        value = token.value
+        if value in opening_to_closing:
+            roles[index] = f"open:{len(stack)}"
+            stack.append((value, index))
+        elif value in closing_to_opening:
+            expected = closing_to_opening[value]
+            if not stack or stack[-1][0] != expected:
+                _fail("PUNCTUATION_CHANGED", "section text contains unpaired quotes")
+            opening, opening_index = stack.pop()
+            roles[index] = f"close:{len(stack)}"
+            if opening_to_closing[opening] != value:
+                _fail("PUNCTUATION_CHANGED", "section text changes quote pairing")
+        elif value in straight_quotes:
+            if stack and stack[-1][0] == value:
+                stack.pop()
+                roles[index] = f"close:{len(stack)}"
+            else:
+                roles[index] = f"open:{len(stack)}"
+                stack.append((value, index))
+    if stack:
+        _fail("PUNCTUATION_CHANGED", "section text contains unpaired quotes")
+    return roles
+
+
+def _validate_no_forbidden_dash(text: str) -> None:
+    if _DASH_PATTERN.search(text):
+        _fail(
+            "DASH_FORBIDDEN",
+            "section text contains an em dash, en dash, or spaced double hyphen",
+        )
 
 
 def _fact_signature(text: str) -> tuple[str, ...]:

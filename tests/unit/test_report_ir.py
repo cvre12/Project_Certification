@@ -1741,6 +1741,26 @@ def test_visible_text_rejects_extended_source_reporting_verbs(
     ).error_codes
 
 
+@pytest.mark.parametrize(
+    "artifact_text",
+    (
+        "The study has demonstrated the method.",
+        "The paper is presenting the method.",
+        "The article was examined by researchers.",
+        "The findings have shown the method.",
+        "The study has been evaluated.",
+        "The paper was introduced.",
+        "The research may indicate the method.",
+    ),
+)
+def test_visible_text_rejects_auxiliary_source_attribution(
+    artifact_text: str,
+) -> None:
+    assert "SOURCE_ATTRIBUTION_FORBIDDEN" in validate_visible_text(
+        artifact_text
+    ).error_codes
+
+
 def test_report_rejects_prohibited_author_surname_only() -> None:
     report = _report().model_copy(
         update={

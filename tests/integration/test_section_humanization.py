@@ -804,6 +804,156 @@ def test_humanizer_preserves_sentence_mode_and_punctuation_attachment(
 
 
 @pytest.mark.parametrize(
+    ("original", "rewritten"),
+    (
+        (
+            '"The controller validates the system."',
+            "The controller validates the system.",
+        ),
+        (
+            "The controller validates the system.",
+            '"The controller validates the system."',
+        ),
+        (
+            '"The controller validates the system."',
+            "“The controller validates the system.”",
+        ),
+        (
+            "The 'controller' validates the system.",
+            "The ‘controller’ validates the system.",
+        ),
+        (
+            "The controller validates the system.",
+            "The 'controller' validates the system.",
+        ),
+    ),
+)
+def test_humanizer_freezes_quote_surface_pairing_and_nesting(
+    original: str,
+    rewritten: str,
+    conclusion_schema: dict[str, object],
+    report_validation_context: ReportValidationContext,
+    entity_recognizer: EntityRecognizer,
+) -> None:
+    section = ConclusionSection(
+        section_title="Conclusion",
+        paragraphs=(original,),
+        numbered_items=(),
+        used_fact_ids=(),
+    )
+
+    with pytest.raises(SectionHumanizationError, match="PUNCTUATION_CHANGED"):
+        _humanize(
+            section,
+            conclusion_schema,
+            report_validation_context,
+            entity_recognizer,
+            RecordingModelClient(response=_response(rewritten)),
+            word_target=5,
+        )
+
+
+@pytest.mark.parametrize(
+    ("original", "rewritten"),
+    (
+        (
+            "The controller, bounded, validates the system.",
+            "The controller — bounded — validates the system.",
+        ),
+        (
+            "The controller (bounded) validates the system.",
+            "The controller – bounded – validates the system.",
+        ),
+        (
+            "The controller, bounded, validates the system.",
+            "The controller -- bounded -- validates the system.",
+        ),
+    ),
+)
+def test_humanizer_rejects_dash_replacement_for_clause_punctuation(
+    original: str,
+    rewritten: str,
+    conclusion_schema: dict[str, object],
+    report_validation_context: ReportValidationContext,
+    entity_recognizer: EntityRecognizer,
+) -> None:
+    section = ConclusionSection(
+        section_title="Conclusion",
+        paragraphs=(original,),
+        numbered_items=(),
+        used_fact_ids=(),
+    )
+
+    with pytest.raises(SectionHumanizationError, match="DASH_FORBIDDEN"):
+        _humanize(
+            section,
+            conclusion_schema,
+            report_validation_context,
+            entity_recognizer,
+            RecordingModelClient(response=_response(rewritten)),
+            word_target=6,
+        )
+
+
+def test_humanizer_fails_closed_before_model_when_original_contains_dash(
+    conclusion_schema: dict[str, object],
+    report_validation_context: ReportValidationContext,
+    entity_recognizer: EntityRecognizer,
+) -> None:
+    paragraph = "The controller — bounded — validates the system."
+    section = ConclusionSection(
+        section_title="Conclusion",
+        paragraphs=(paragraph,),
+        numbered_items=(),
+        used_fact_ids=(),
+    )
+    client = RecordingModelClient(response=_response(paragraph))
+
+    with pytest.raises(SectionHumanizationError, match="DASH_FORBIDDEN"):
+        _humanize(
+            section,
+            conclusion_schema,
+            report_validation_context,
+            entity_recognizer,
+            client,
+            word_target=6,
+        )
+    assert client.prompts == []
+
+
+@pytest.mark.parametrize(
+    "paragraph",
+    (
+        "The controller's checksum doesn't change.",
+        "The controller’s checksum doesn’t change.",
+    ),
+)
+def test_humanizer_does_not_treat_contractions_or_possessives_as_quotes(
+    paragraph: str,
+    conclusion_schema: dict[str, object],
+    report_validation_context: ReportValidationContext,
+    entity_recognizer: EntityRecognizer,
+) -> None:
+    section = ConclusionSection(
+        section_title="Conclusion",
+        paragraphs=(paragraph,),
+        numbered_items=(),
+        used_fact_ids=(),
+    )
+
+    result = _humanize(
+        section,
+        conclusion_schema,
+        report_validation_context,
+        entity_recognizer,
+        RecordingModelClient(response=_response(paragraph)),
+        word_target=5,
+    )
+
+    assert result == section
+
+
+@pytest.mark.parametrize(
     "filler",
     ("Actually", "Additionally", "Clearly", "Notably"),
 )
@@ -1010,6 +1160,46 @@ def test_humanizer_rejects_deterministic_source_attribution_forms(
     ),
 )
 def test_humanizer_preflight_rejects_extended_source_reporting_verbs(
+    attribution: str,
+    conclusion_schema: dict[str, object],
+    report_validation_context: ReportValidationContext,
+    entity_recognizer: EntityRecognizer,
+) -> None:
+    section = ConclusionSection(
+        section_title="Conclusion",
+        paragraphs=(attribution,),
+        numbered_items=(),
+        used_fact_ids=(),
+    )
+    client = RecordingModelClient(response=_response(attribution))
+
+    with pytest.raises(
+        SectionHumanizationError, match="SOURCE_ATTRIBUTION_FORBIDDEN"
+    ):
+        _humanize(
+            section,
+            conclusion_schema,
+            report_validation_context,
+            entity_recognizer,
+            client,
+            word_target=len(attribution.removesuffix(".").split()),
+        )
+    assert client.prompts == []
+
+
+@pytest.mark.parametrize(
+    "attribution",
+    (
+        "The study has demonstrated the method.",
+        "The paper is presenting the method.",
+        "The article was examined by researchers.",
+        "The findings have shown the method.",
+        "The study has been evaluated.",
+        "The paper was introduced.",
+        "The research may indicate the method.",
+    ),
+)
+def test_humanizer_preflight_rejects_auxiliary_source_attribution(
     attribution: str,
     conclusion_schema: dict[str, object],
     report_validation_context: ReportValidationContext,
