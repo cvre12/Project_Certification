@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://project-report.local/schemas/paper-facts.schema.json",
+  "title": "PaperTechnicalFacts",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["facts", "prohibited"],
+  "properties": {
+    "facts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "fact_id",
+          "category",
+          "statement",
+          "source_pages",
+          "confidence",
+          "allowed_for_report"
+        ],
+        "properties": {
+          "fact_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*$"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "technical_domain",
+              "industry_context",
+              "industry_pain_points",
+              "technical_objectives",
+              "methods",
+              "system_components",
+              "validation_methods",
+              "measurable_findings",
+              "application_scenarios",
+              "business_value_candidates",
+              "constraints"
+            ]
+          },
+          "statement": {"type": "string", "minLength": 1},
+          "source_pages": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {"type": "integer", "minimum": 1}
+          },
+          "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+          "allowed_for_report": {"const": true}
+        }
+      }
+    },
+    "prohibited": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "paper_title",
+        "authors",
+        "affiliations",
+        "doi",
+        "publication_details",
+        "dates",
+        "references_citations",
+        "patents_ip_identifiers",
+        "formulas_equations",
+        "figure_table_content_captions"
+      ],
+      "properties": {
+        "paper_title": {"type": ["string", "null"]},
+        "authors": {"type": "array", "items": {"type": "string"}},
+        "affiliations": {"type": "array", "items": {"type": "string"}},
+        "doi": {"type": ["string", "null"]},
+        "publication_details": {"type": "array", "items": {"type": "string"}},
+        "dates": {"type": "array", "items": {"type": "string"}},
+        "references_citations": {"type": "array", "items": {"type": "string"}},
+        "patents_ip_identifiers": {"type": "array", "items": {"type": "string"}},
+        "formulas_equations": {"type": "array", "items": {"type": "string"}},
+        "figure_table_content_captions": {"type": "array", "items": {"type": "string"}}
+      }
+    }
+  }
+}

@@ -3,3 +3,7 @@
 
 class InputValidationError(ValueError):
     """Raised when report-generation input violates the public contract."""
+
+
+class PdfExtractionError(ValueError):
+    """Raised when a paper PDF cannot provide trustworthy source text."""
