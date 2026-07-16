@@ -15,16 +15,62 @@ class PromptVariableError(ValueError):
     """Raised when content prompt variables violate the registry contract."""
 
 
-_VISUAL_PRESENTATION_KEY_ALIASES: Final[Mapping[str, str]] = {
+_VISUAL_PRESENTATION_EXACT_KEYS: Final[Mapping[str, str]] = {
+    "body_column_mode": "body_column_mode",
+    "color": "color",
+    "color_scheme": "color_scheme",
+    "colour": "color",
+    "colour_scheme": "color_scheme",
+    "column": "columns",
+    "columns": "columns",
     "css": "css",
+    "font": "font",
     "html": "html",
-    "style json": "style_json",
-    "style-json": "style_json",
+    "layout": "layout",
+    "margin": "margin",
+    "margins": "margin",
+    "page": "page",
+    "page_layout": "page_layout",
+    "palette": "palette",
+    "spacing": "spacing",
     "style_json": "style_json",
-    "visual style": "visual_style",
-    "visual-style": "visual_style",
+    "typography": "typography",
     "visual_style": "visual_style",
 }
+
+_VISUAL_ROOT_TOKENS: Final[frozenset[str]] = frozenset(
+    {"cover", "list", "section", "table", "title"}
+)
+
+_VISUAL_QUALIFIER_TOKENS: Final[frozenset[str]] = frozenset(
+    {
+        "accent",
+        "alignment",
+        "appearance",
+        "decoration",
+        "design",
+        "format",
+        "frame",
+        "guidance",
+        "heading",
+        "layout",
+        "mode",
+        "opening",
+        "palette",
+        "scale",
+        "shell",
+        "spacing",
+        "style",
+        "surface",
+        "system",
+        "treatment",
+        "typography",
+    }
+)
+
+_CONTENT_STRATEGY_KEYS: Final[frozenset[str]] = frozenset(
+    {"table_count", "table_mode"}
+)
 
 _VISUAL_PRESENTATION_TEXT_PATTERNS: Final[tuple[tuple[str, Pattern[str]], ...]] = (
     ("css", re.compile(r"\bcss\b", re.IGNORECASE)),
@@ -82,7 +128,7 @@ def _find_visual_presentation_controls(value: object) -> set[str]:
     if isinstance(value, Mapping):
         for key, nested_value in value.items():
             if isinstance(key, str):
-                canonical_key = _VISUAL_PRESENTATION_KEY_ALIASES.get(key.casefold())
+                canonical_key = _canonical_presentation_key(key)
                 if canonical_key is not None:
                     found.add(canonical_key)
             found.update(_find_visual_presentation_controls(nested_value))
@@ -96,3 +142,54 @@ def _find_visual_presentation_controls(value: object) -> set[str]:
             if pattern.search(value):
                 found.add(canonical_name)
     return found
+
+
+def _canonical_presentation_key(key: str) -> str | None:
+    normalized = _normalize_mapping_key(key)
+    if normalized in _CONTENT_STRATEGY_KEYS:
+        return None
+    exact_match = _VISUAL_PRESENTATION_EXACT_KEYS.get(normalized)
+    if exact_match is not None:
+        return exact_match
+
+    tokens = tuple(token for token in normalized.split("_") if token)
+    token_set = set(tokens)
+    if "html" in token_set:
+        return "html"
+    if "css" in token_set:
+        return "css"
+    if "style" in token_set and "json" in token_set:
+        return "style_json"
+    if "visual" in token_set and "style" in token_set:
+        return "visual_style"
+    if "palette" in token_set:
+        return "palette"
+    if "font" in token_set:
+        return "font"
+    if "typography" in token_set:
+        return "typography"
+    if "color" in token_set or "colour" in token_set:
+        return "color_scheme" if "scheme" in token_set else "color"
+    if "page" in token_set:
+        return "page_layout" if "layout" in token_set else "page"
+    if "layout" in token_set:
+        return "layout"
+    if "column" in token_set or "columns" in token_set:
+        return "columns"
+    if "margin" in token_set or "margins" in token_set:
+        return "margin"
+    if "spacing" in token_set:
+        return "spacing"
+    if token_set.intersection(_VISUAL_ROOT_TOKENS) and token_set.intersection(
+        _VISUAL_QUALIFIER_TOKENS
+    ):
+        return normalized
+    return None
+
+
+def _normalize_mapping_key(key: str) -> str:
+    separated_acronyms = re.sub(r"([A-Z]+)([A-Z][a-z])", r"\1_\2", key)
+    separated_words = re.sub(
+        r"([a-z0-9])([A-Z])", r"\1_\2", separated_acronyms
+    )
+    return re.sub(r"[^a-z0-9]+", "_", separated_words.casefold()).strip("_")

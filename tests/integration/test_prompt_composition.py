@@ -159,6 +159,114 @@ def test_prompt_composer_rejects_nested_string_presentation_controls() -> None:
     )
 
 
+def test_prompt_composer_rejects_structured_presentation_control_mapping() -> None:
+    variables = sample_variables()
+    variables["writing_strategy"] = {
+        "palette": "blue",
+        "font": "Arial",
+        "page_layout": "two columns",
+        "columns": 2,
+        "margin": "narrow",
+        "spacing": "compact",
+    }
+
+    with pytest.raises(PromptVariableError) as exc_info:
+        compose_prompt("report.technical_solution.v1", variables)
+
+    assert str(exc_info.value) == (
+        "visual presentation controls are not allowed in content prompts: "
+        "['columns', 'font', 'margin', 'page_layout', 'palette', 'spacing']"
+    )
+
+
+def test_prompt_composer_normalizes_nested_presentation_control_keys() -> None:
+    variables = sample_variables()
+    variables["technical_facts"] = [
+        {
+            "statement": "Supported technical fact.",
+            "controls": {
+                "pageLayout": "two columns",
+                "color-scheme": "blue",
+            },
+        }
+    ]
+
+    with pytest.raises(PromptVariableError) as exc_info:
+        compose_prompt("report.outcomes_impact.v1", variables)
+
+    assert str(exc_info.value) == (
+        "visual presentation controls are not allowed in content prompts: "
+        "['color_scheme', 'page_layout']"
+    )
+
+
+@pytest.mark.parametrize(
+    ("control_key", "canonical_name"),
+    [
+        ("typography", "typography"),
+        ("color", "color"),
+        ("page", "page"),
+        ("PageLayout", "page_layout"),
+        ("layout", "layout"),
+        ("column", "columns"),
+        ("titleStyle", "title_style"),
+        ("cover-style", "cover_style"),
+        ("section style", "section_style"),
+        ("table_style", "table_style"),
+        ("listStyle", "list_style"),
+        ("bodyColumnMode", "body_column_mode"),
+        ("styleJSON", "style_json"),
+        ("visualStyle", "visual_style"),
+        ("HTML", "html"),
+        ("CSS", "css"),
+    ],
+)
+def test_prompt_composer_rejects_normalized_presentation_key_families(
+    control_key: str,
+    canonical_name: str,
+) -> None:
+    variables = sample_variables()
+    variables["writing_strategy"] = {control_key: "controlled value"}
+
+    with pytest.raises(PromptVariableError, match=canonical_name):
+        compose_prompt("report.background_goals.v1", variables)
+
+
+def test_presentation_key_validation_preserves_ordinary_factual_mappings() -> None:
+    variables = sample_variables()
+    variables["technical_facts"] = [
+        {
+            "technical_domain": "Grid optimization",
+            "industry_context": "Industrial energy management",
+            "source_pages": [2, 4],
+            "project_title": "Supported source metadata excluded from final prose",
+            "validation_method": "Scenario analysis",
+        }
+    ]
+
+    prompt = compose_prompt("report.technical_solution.v1", variables)
+
+    assert "Grid optimization" in prompt.system
+    assert "Scenario analysis" in prompt.system
+
+
+def test_presentation_key_validation_preserves_content_strategy_fields() -> None:
+    variables = sample_variables()
+    variables["writing_strategy"] = {
+        "strategy_id": "technical.problem_solution.v1",
+        "prompt_instruction": "Use a problem-to-solution narrative.",
+        "table_mode": "required",
+        "table_count": 1,
+        "numbering_mode": "forbidden",
+        "structure_family": "problem_solution",
+    }
+
+    prompt = compose_prompt("report.technical_solution.v1", variables)
+
+    assert "technical.problem_solution.v1" in prompt.system
+    assert "problem-to-solution narrative" in prompt.system
+
+
 def test_presentation_validation_preserves_normal_professional_content() -> None:
     variables = sample_variables()
     variables["business_context"] = {
