@@ -165,6 +165,8 @@ def test_preflight_rejects_present_but_unsupported_dependency(tmp_path: Path) ->
         ("PyMuPDF", "1.23.9"),
         ("rapidfuzz", "3.8.1"),
         ("Jinja2", "3.0.3"),
+        ("pydantic", "2.8.0rc1"),
+        ("pydantic", "2.8.0-not-a-valid-version"),
     ],
 )
 def test_dependency_gate_rejects_each_unsupported_runtime_distribution(

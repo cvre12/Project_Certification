@@ -44,7 +44,7 @@ RUNTIME_DEPENDENCIES = _load_runtime_dependencies()
 
 
 def _release_tuple(version: str) -> tuple[int, int, int] | None:
-    match = re.match(r"^\s*(\d+)\.(\d+)(?:\.(\d+))?", version)
+    match = re.fullmatch(r"\s*(\d+)\.(\d+)(?:\.(\d+))?\s*", version)
     if match is None:
         return None
     return (
