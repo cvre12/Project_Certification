@@ -19,6 +19,7 @@ class TeamMember(BaseModel):
 
     full_name: str
     organization: str
+    responsibilities: str
     role: str | None = None
 
 
@@ -69,6 +70,7 @@ def build_team(input: TeamBuildInput) -> TeamComposition:
         TeamMember(
             full_name=candidate.full_name,
             organization=input.request.organization,
+            responsibilities=_responsibilities_for_index(index),
             role=_role_for_index(index) if input.business_context.role_required else None,
         )
         for index, candidate in enumerate(selected_candidates, start=1)
@@ -76,6 +78,7 @@ def build_team(input: TeamBuildInput) -> TeamComposition:
     requested_member = TeamMember(
         full_name=input.request.name,
         organization=input.request.organization,
+        responsibilities=input.request.work_content,
         role=input.request.position if input.business_context.role_required else None,
     )
     insertion_index = input.request.team_position - 1
@@ -109,6 +112,20 @@ def _role_for_index(index: int) -> str:
         "Stakeholder Liaison",
     )
     return roles[(index - 1) % len(roles)]
+
+
+def _responsibilities_for_index(index: int) -> str:
+    responsibilities = (
+        "Coordinate project milestones and maintain delivery alignment.",
+        "Analyze source material and translate findings into report inputs.",
+        "Support implementation planning and document technical decisions.",
+        "Validate outputs against project requirements and quality criteria.",
+        "Manage operational details and cross-functional communication.",
+        "Review deliverables for consistency, accuracy, and completeness.",
+        "Maintain documentation structure and evidence traceability.",
+        "Coordinate stakeholder feedback and final response preparation.",
+    )
+    return responsibilities[(index - 1) % len(responsibilities)]
 
 
 def _assert_candidates_do_not_conflict_with_user_name(

@@ -47,6 +47,7 @@ def test_academic_team_has_no_roles(academic_team_input: TeamBuildInput) -> None
 
     assert team.role_required is False
     assert all(member.role is None for member in team.members)
+    assert all(member.responsibilities for member in team.members)
 
 
 def test_corporate_team_uses_roles_and_preserves_organization_verbatim() -> None:
@@ -73,8 +74,21 @@ def test_corporate_team_uses_roles_and_preserves_organization_verbatim() -> None
     assert team.organization == request.organization
     assert team.role_required is True
     assert all(member.role for member in team.members)
+    assert all(member.responsibilities for member in team.members)
     assert team.members[request.team_position - 1].full_name == request.name
     assert team.members[request.team_position - 1].role == request.position
+    assert team.members[request.team_position - 1].responsibilities
+
+
+def test_team_composition_prompt_requires_responsibility_table_shapes() -> None:
+    prompt = Path("assets/prompts/tasks/team-composition.md").read_text(
+        encoding="utf-8"
+    )
+
+    assert "Name | Responsibilities" in prompt
+    assert "Name | Role | Responsibilities" in prompt
+    assert "`role_required`" in prompt
+    assert "not report text" in prompt
 
 
 def test_team_position_exceeding_frozen_size_raises_project_error() -> None:

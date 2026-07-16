@@ -131,3 +131,66 @@ python -m pip install "rapidfuzz>=3.9,<4"
 ```
 
 Installed version: `rapidfuzz-3.14.5`.
+
+## Task 5 Responsibilities Re-review Fix Evidence
+
+### Scope
+
+Fixed only the remaining responsibilities finding:
+
+- `TeamMember` now carries structured `responsibilities`.
+- `build_team()` assigns responsibilities to every generated member and to the real user member.
+- Academic teams keep `role=None` and can render `Name | Responsibilities`.
+- Corporate teams keep roles and can render `Name | Role | Responsibilities`.
+- `role_required` remains internal control text and is not report content.
+- No font-pool or style-task work was changed.
+
+### RED evidence
+
+Command:
+
+```powershell
+python -m pytest tests/unit/test_team.py -v
+```
+
+Result before implementation: `3 failed, 7 passed in 0.55s`.
+
+Expected failures covered:
+
+- Academic members had no `responsibilities` field.
+- Corporate members, including the real user member, had no `responsibilities` field.
+- `assets/prompts/tasks/team-composition.md` did not require the `Name | Responsibilities` and `Name | Role | Responsibilities` table contracts.
+
+### GREEN evidence
+
+Focused Task 5 team command:
+
+```powershell
+python -m pytest tests/unit/test_team.py -v
+```
+
+Result after fixes: `10 passed in 0.27s`.
+
+Required Task 5 command:
+
+```powershell
+python -m pytest tests/unit/test_names.py tests/integration/test_name_repository.py tests/unit/test_team.py -v
+```
+
+Result after fixes: `25 passed in 0.45s`.
+
+Compile verification:
+
+```powershell
+python -m compileall -q project_report
+```
+
+Result: exit code `0`.
+
+Whitespace verification:
+
+```powershell
+git diff --check
+```
+
+Result: exit code `0`; no whitespace errors. Git emitted CRLF-normalization warnings for modified files.
