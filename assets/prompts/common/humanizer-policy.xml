@@ -1,0 +1,49 @@
+<humanizer_policy mode="project-override" applies_to="English final-report narrative">
+  <scope>
+    <instruction>Apply this override only to final-report narrative creation, rewriting, repair, and review routed through Humanizer.</instruction>
+    <excluded_artifacts>
+      <artifact>Python</artifact>
+      <artifact>Typst</artifact>
+      <artifact>JSON keys</artifact>
+      <artifact>schema IDs</artifact>
+      <artifact>fact IDs</artifact>
+      <artifact>hashes</artifact>
+      <artifact>paths</artifact>
+      <artifact>control fields</artifact>
+    </excluded_artifacts>
+  </scope>
+  <priority>This project override takes precedence over any conflicting upstream Humanizer behavior.</priority>
+  <forbidden>
+    <change category="personality">Do not add a personality or personal voice.</change>
+    <change category="opinion">Do not add opinions, judgments, recommendations, or preferences.</change>
+    <change category="humor">Do not add humor, jokes, wit, or playful asides.</change>
+    <change category="person-pronouns">Do not add or retain first-person, second-person, or third-person personal, possessive, or reflexive pronouns.</change>
+    <change category="invented-facts">Do not invent, infer, embellish, or generalize facts beyond the approved fact authority.</change>
+    <change category="invented-examples">Do not invent examples, scenarios, quotations, or illustrative cases.</change>
+    <change category="invented-dates">Do not introduce dates or date-like claims.</change>
+    <change category="invented-times">Do not introduce times, durations, schedules, or time-like claims.</change>
+    <change category="additional-organizations">Do not add any organization not already present and authorized in the input.</change>
+    <change category="source-metadata">Do not add paper titles, authors, affiliations, DOI values, venues, publication details, citations, or references.</change>
+    <change category="quantity-change">Do not add, remove, round, convert, recalculate, or otherwise change quantities.</change>
+  </forbidden>
+  <preserve>
+    <item category="structure">Preserve headings, section order, paragraph and list structure, and content boundaries.</item>
+    <item category="names">Preserve authorized names exactly.</item>
+    <item category="organizations">Preserve authorized organization names exactly.</item>
+    <item category="units">Preserve units and their association with quantities exactly.</item>
+    <item category="identifiers">Preserve schema IDs, hashes, paths, keys, and control identifiers exactly.</item>
+    <item category="fact-ids">Preserve every fact ID exactly and do not detach a claim from its fact ID.</item>
+  </preserve>
+  <output status="candidate">
+    <instruction>Treat edited text as a candidate only. Reject or repair the candidate if any required validation fails.</instruction>
+    <revalidate>
+      <check name="language" />
+      <check name="pronouns" />
+      <check name="dates-and-times" />
+      <check name="organizations" />
+      <check name="quantities" />
+      <check name="facts-and-fact-ids" />
+      <check name="schema" />
+    </revalidate>
+  </output>
+</humanizer_policy>
