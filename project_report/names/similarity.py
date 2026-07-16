@@ -1,10 +1,6 @@
 from collections.abc import Sequence
-from difflib import SequenceMatcher
 
-try:
-    from rapidfuzz import fuzz
-except ModuleNotFoundError:
-    fuzz = None
+from rapidfuzz import fuzz
 
 from project_report.names.models import NameCandidate
 from project_report.names.normalize import normalize_full_name
@@ -63,9 +59,9 @@ def assert_name_candidates_allowed(
 
         for other in previous:
             ratios = (
-                _ratio(full, normalize_full_name(other.full_name)),
-                _ratio(first, other.first_name.casefold()),
-                _ratio(last, other.last_name.casefold()),
+                similarity_ratio(full, normalize_full_name(other.full_name)),
+                similarity_ratio(first, other.first_name.casefold()),
+                similarity_ratio(last, other.last_name.casefold()),
             )
             ratio = max(ratios)
             if ratio >= similarity_threshold:
@@ -79,7 +75,5 @@ def assert_name_candidates_allowed(
         previous.append(candidate)
 
 
-def _ratio(left: str, right: str) -> float:
-    if fuzz is not None:
-        return fuzz.ratio(left, right)
-    return SequenceMatcher(None, left, right).ratio() * 100
+def similarity_ratio(left: str, right: str) -> float:
+    return fuzz.ratio(left, right)

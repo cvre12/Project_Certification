@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import pytest
+from pydantic import ValidationError
 
 from project_report.business.context import BusinessContext
 from project_report.errors import TeamPositionError
@@ -9,9 +10,9 @@ from project_report.names.models import NameCandidate
 from project_report.team.build import TeamBuildInput, build_team, validate_position
 
 
-def _request(team_position: int = 2) -> ReportRequest:
+def _request(team_position: int = 2, name: str = "Iris Vale") -> ReportRequest:
     return ReportRequest(
-        name="Iris Vale",
+        name=name,
         organization="  Northbridge Systems, Inc.  ",
         position="Research Lead",
         work_content="Applied research and system validation.",
@@ -31,11 +32,12 @@ def academic_team_input() -> TeamBuildInput:
             domain="Applied energy systems research",
             role_required=False,
         ),
-        team_size=3,
+        team_size=5,
         candidates=(
             NameCandidate(first_name="Elian", last_name="Voss"),
             NameCandidate(first_name="Mira", last_name="Stone"),
             NameCandidate(first_name="Nolan", last_name="Reed"),
+            NameCandidate(first_name="Priya", last_name="Hart"),
         ),
     )
 
@@ -58,11 +60,12 @@ def test_corporate_team_uses_roles_and_preserves_organization_verbatim() -> None
                 domain="Industrial software delivery",
                 role_required=True,
             ),
-            team_size=3,
+            team_size=5,
             candidates=(
                 NameCandidate(first_name="Elian", last_name="Voss"),
                 NameCandidate(first_name="Mira", last_name="Stone"),
                 NameCandidate(first_name="Nolan", last_name="Reed"),
+                NameCandidate(first_name="Priya", last_name="Hart"),
             ),
         )
     )
@@ -80,6 +83,103 @@ def test_team_position_exceeding_frozen_size_raises_project_error() -> None:
         match="requested position 4 exceeds frozen team size 3",
     ):
         validate_position(team_size=3, requested_position=4)
+
+
+@pytest.mark.parametrize("team_size", [3, 10])
+def test_team_build_input_rejects_impossible_frozen_team_sizes(
+    team_size: int,
+) -> None:
+    with pytest.raises(ValidationError, match="team_size"):
+        TeamBuildInput(
+            request=_request(),
+            business_context=BusinessContext(
+                organization="  Northbridge Systems, Inc.  ",
+                organization_kind="academic",
+                domain="Applied energy systems research",
+                role_required=False,
+            ),
+            team_size=team_size,
+            candidates=(
+                NameCandidate(first_name="Elian", last_name="Voss"),
+                NameCandidate(first_name="Mira", last_name="Stone"),
+                NameCandidate(first_name="Nolan", last_name="Reed"),
+                NameCandidate(first_name="Priya", last_name="Hart"),
+            ),
+        )
+
+
+def test_build_team_accepts_user_name_that_is_forbidden_only_for_candidates() -> None:
+    request = _request(name="John Smith")
+
+    team = build_team(
+        TeamBuildInput(
+            request=request,
+            business_context=BusinessContext(
+                organization=request.organization,
+                organization_kind="academic",
+                domain="Applied energy systems research",
+                role_required=False,
+            ),
+            team_size=5,
+            candidates=(
+                NameCandidate(first_name="Elian", last_name="Voss"),
+                NameCandidate(first_name="Mira", last_name="Stone"),
+                NameCandidate(first_name="Nolan", last_name="Reed"),
+                NameCandidate(first_name="Priya", last_name="Hart"),
+            ),
+        )
+    )
+
+    assert team.members[request.team_position - 1].full_name == "John Smith"
+
+
+def test_build_team_accepts_multi_token_user_name_without_candidate_parsing() -> None:
+    request = _request(name="John Quincy Smith")
+
+    team = build_team(
+        TeamBuildInput(
+            request=request,
+            business_context=BusinessContext(
+                organization=request.organization,
+                organization_kind="academic",
+                domain="Applied energy systems research",
+                role_required=False,
+            ),
+            team_size=5,
+            candidates=(
+                NameCandidate(first_name="Elian", last_name="Voss"),
+                NameCandidate(first_name="Mira", last_name="Stone"),
+                NameCandidate(first_name="Nolan", last_name="Reed"),
+                NameCandidate(first_name="Priya", last_name="Hart"),
+            ),
+        )
+    )
+
+    assert team.members[request.team_position - 1].full_name == "John Quincy Smith"
+
+
+def test_build_team_rejects_generated_candidate_matching_user_name() -> None:
+    request = _request(name="Iris Vale")
+
+    with pytest.raises(ValueError, match="current team"):
+        build_team(
+            TeamBuildInput(
+                request=request,
+                business_context=BusinessContext(
+                    organization=request.organization,
+                    organization_kind="academic",
+                    domain="Applied energy systems research",
+                    role_required=False,
+                ),
+                team_size=5,
+                candidates=(
+                    NameCandidate(first_name="Elian", last_name="Voss"),
+                    NameCandidate(first_name="Iris", last_name="Stone"),
+                    NameCandidate(first_name="Nolan", last_name="Reed"),
+                    NameCandidate(first_name="Priya", last_name="Hart"),
+                ),
+            )
+        )
 
 
 def test_team_builder_rejects_too_few_valid_name_candidates(

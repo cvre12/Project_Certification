@@ -57,5 +57,77 @@ Implementation commit: `7a8a184`
 
 ### Concerns
 
-- `rapidfuzz` is declared in `pyproject.toml`, but it was not installed in this interpreter. The implementation imports RapidFuzz when available and falls back to `difflib.SequenceMatcher` so tests and runtime validation still work in this environment.
+- Original implementation note: `rapidfuzz` was declared in `pyproject.toml`, but it was not installed in this interpreter. The review fix below removes the temporary `difflib.SequenceMatcher` fallback and imports RapidFuzz directly.
 - Task 5 intentionally provides validation/building primitives only. It does not orchestrate name generation, prompt registry integration, workflow execution, or PDF validation.
+
+## Task 5 Review Fix Evidence
+
+### Scope
+
+Fixed only the three blocking review findings:
+
+- Real user `ReportRequest.name` is no longer validated as a fictional `NameCandidate`.
+- `TeamBuildInput.team_size` now rejects frozen sizes outside `5..9`.
+- `project_report/names/similarity.py` imports RapidFuzz directly with no `difflib` fallback.
+
+### RED evidence
+
+Command:
+
+```powershell
+python -m pytest tests/unit/test_team.py tests/unit/test_names.py -v
+```
+
+Result before fixes: `6 failed, 14 passed in 0.48s`.
+
+Expected failures covered:
+
+- `team_size=3` and `team_size=10` did not raise `ValidationError`.
+- User name `John Smith` was rejected as `forbidden first name: John`.
+- User name `John Quincy Smith` was forced through `NameCandidate` parsing and failed on whitespace in the last-name part.
+- Generated/user-name collision used the old duplicate-candidate path.
+- Direct RapidFuzz behavior was hidden by the fallback when `rapidfuzz` was missing.
+
+### GREEN evidence
+
+Focused fix command:
+
+```powershell
+python -m pytest tests/unit/test_team.py tests/unit/test_names.py -v
+```
+
+Result after fixes: `20 passed in 0.46s`.
+
+Required Task 5 command:
+
+```powershell
+python -m pytest tests/unit/test_names.py tests/integration/test_name_repository.py tests/unit/test_team.py -v
+```
+
+Result after fixes: `24 passed in 0.52s`.
+
+Compile verification:
+
+```powershell
+python -m compileall -q project_report
+```
+
+Result: exit code `0`.
+
+Whitespace verification:
+
+```powershell
+git diff --check
+```
+
+Result: exit code `0`; no whitespace errors. Git emitted CRLF-normalization warnings for modified files.
+
+### Environment note
+
+After removing the silent fallback, `rapidfuzz` failed visibly with `ModuleNotFoundError` in this interpreter. Installed the declared runtime dependency range with:
+
+```powershell
+python -m pip install "rapidfuzz>=3.9,<4"
+```
+
+Installed version: `rapidfuzz-3.14.5`.

@@ -2,6 +2,7 @@ from pathlib import Path
 
 import pytest
 
+import project_report.names.similarity as similarity
 from project_report.names.models import NameCandidate
 from project_report.names.normalize import normalize_full_name
 from project_report.names.similarity import (
@@ -79,3 +80,8 @@ def test_fictional_name_prompt_contains_dify_and_example_exclusions() -> None:
         assert first_name in prompt
     for full_name in EXAMPLE_NAME_EXCLUSIONS:
         assert full_name in prompt
+
+
+def test_similarity_uses_rapidfuzz_without_silent_fallback() -> None:
+    assert similarity.fuzz.ratio("Elian", "Elian") == 100
+    assert not hasattr(similarity, "SequenceMatcher")

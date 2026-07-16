@@ -1,10 +1,15 @@
-from pydantic import BaseModel, ConfigDict, PositiveInt, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from project_report.business.context import BusinessContext
 from project_report.errors import TeamPositionError
 from project_report.models.input import ReportRequest
 from project_report.names.models import NameCandidate
-from project_report.names.similarity import assert_name_candidates_allowed
+from project_report.names.normalize import normalize_full_name
+from project_report.names.similarity import (
+    DEFAULT_SIMILARITY_THRESHOLD,
+    assert_name_candidates_allowed,
+    similarity_ratio,
+)
 
 
 class TeamMember(BaseModel):
@@ -34,7 +39,7 @@ class TeamBuildInput(BaseModel):
 
     request: ReportRequest
     business_context: BusinessContext
-    team_size: PositiveInt
+    team_size: int = Field(ge=5, le=9)
     candidates: tuple[NameCandidate, ...]
 
     @model_validator(mode="after")
@@ -80,11 +85,10 @@ def build_team(input: TeamBuildInput) -> TeamComposition:
         + generated_members[insertion_index:]
     )
 
-    assert_name_candidates_allowed(
-        [
-            _candidate_from_full_name(member.full_name)
-            for member in members
-        ]
+    assert_name_candidates_allowed(selected_candidates)
+    _assert_candidates_do_not_conflict_with_user_name(
+        selected_candidates,
+        input.request.name,
     )
     return TeamComposition(
         organization=input.request.organization,
@@ -107,6 +111,45 @@ def _role_for_index(index: int) -> str:
     return roles[(index - 1) % len(roles)]
 
 
-def _candidate_from_full_name(full_name: str) -> NameCandidate:
-    first_name, last_name = full_name.split(" ", 1)
-    return NameCandidate(first_name=first_name, last_name=last_name)
+def _assert_candidates_do_not_conflict_with_user_name(
+    candidates: tuple[NameCandidate, ...],
+    user_name: str,
+    *,
+    similarity_threshold: int = DEFAULT_SIMILARITY_THRESHOLD,
+) -> None:
+    user_first, user_last, user_full = _user_name_identity(user_name)
+
+    for candidate in candidates:
+        candidate_first = candidate.first_name.casefold()
+        candidate_last = candidate.last_name.casefold()
+        candidate_full = normalize_full_name(candidate.full_name)
+
+        if candidate_full == user_full:
+            raise ValueError(
+                f"generated candidate conflicts with current team name: {candidate.full_name}"
+            )
+        if candidate_first == user_first:
+            raise ValueError(
+                f"generated candidate conflicts with current team first name: {candidate.first_name}"
+            )
+        if candidate_last == user_last:
+            raise ValueError(
+                f"generated candidate conflicts with current team last name: {candidate.last_name}"
+            )
+
+        ratios = (
+            similarity_ratio(candidate_full, user_full),
+            similarity_ratio(candidate_first, user_first),
+            similarity_ratio(candidate_last, user_last),
+        )
+        if max(ratios) >= similarity_threshold:
+            raise ValueError(
+                f"generated candidate is highly similar to current team name: {candidate.full_name}"
+            )
+
+
+def _user_name_identity(user_name: str) -> tuple[str, str, str]:
+    parts = user_name.strip().split()
+    if not parts:
+        raise ValueError("user name is required")
+    return parts[0].casefold(), parts[-1].casefold(), normalize_full_name(user_name)
