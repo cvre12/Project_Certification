@@ -39,12 +39,22 @@ class RecordingModelClient:
         return self.response
 
 
+class RaisingModelClient:
+    def generate(self, prompt: ComposedPrompt) -> object:
+        raise RuntimeError("model unavailable")
+
+
 class FakeEntityRecognizer:
-    def __init__(self, orgs: tuple[str, ...]) -> None:
+    def __init__(
+        self,
+        orgs: tuple[str, ...] = (),
+        persons: tuple[str, ...] = (),
+    ) -> None:
         self._orgs = orgs
+        self._persons = persons
 
     def recognize(self, text: str) -> tuple[DetectedEntity, ...]:
-        return tuple(
+        organizations = tuple(
             DetectedEntity(
                 text=organization,
                 label="ORG",
@@ -54,6 +64,22 @@ class FakeEntityRecognizer:
             for organization in self._orgs
             if organization in text
         )
+        persons = tuple(
+            DetectedEntity(
+                text=person,
+                label="PERSON",
+                start=text.index(person),
+                end=text.index(person) + len(person),
+            )
+            for person in self._persons
+            if person in text
+        )
+        return organizations + persons
+
+
+class RaisingEntityRecognizer:
+    def recognize(self, text: str) -> tuple[DetectedEntity, ...]:
+        raise RuntimeError("recognizer unavailable")
 
 
 @pytest.fixture
@@ -400,6 +426,81 @@ def test_humanizer_preserves_fact_ids_exactly(
         )
 
 
+def test_humanizer_fails_closed_when_fact_authorities_disagree(
+    conclusion_schema: dict[str, object],
+    entity_recognizer: EntityRecognizer,
+) -> None:
+    fact = TechnicalFact(
+        fact_id="fact-1",
+        category="validation_methods",
+        statement="The controller validates the system.",
+        source_pages=(1,),
+        confidence=0.9,
+        allowed_for_report=True,
+    )
+    inconsistent_context = _validation_context(
+        _technical_facts(facts=(fact,))
+    ).model_copy(update={"allowed_fact_ids": frozenset()})
+    section = ConclusionSection(
+        section_title="Conclusion",
+        paragraphs=("The controller validates the system.",),
+        numbered_items=(),
+        used_fact_ids=("fact-1",),
+    )
+    client = RecordingModelClient(
+        response=_response(used_fact_ids=["fact-1"])
+    )
+
+    with pytest.raises(SectionHumanizationError, match="FACT_AUTHORITY_MISMATCH"):
+        _humanize(
+            section,
+            conclusion_schema,
+            inconsistent_context,
+            entity_recognizer,
+            client,
+            allowed_fact_ids=("fact-1",),
+        )
+    assert client.prompts == []
+
+
+def test_humanizer_rejects_original_fact_ids_outside_the_caller_subset_before_model(
+    conclusion_schema: dict[str, object],
+    entity_recognizer: EntityRecognizer,
+) -> None:
+    facts = tuple(
+        TechnicalFact(
+            fact_id=f"fact-{index}",
+            category="validation_methods",
+            statement=f"Controller channel {index} remains bounded.",
+            source_pages=(index,),
+            confidence=0.9,
+            allowed_for_report=True,
+        )
+        for index in (1, 2)
+    )
+    context = _validation_context(_technical_facts(facts=facts))
+    section = ConclusionSection(
+        section_title="Conclusion",
+        paragraphs=("The controller validates the system.",),
+        numbered_items=(),
+        used_fact_ids=("fact-2",),
+    )
+    client = RecordingModelClient(
+        response=_response(used_fact_ids=["fact-2"])
+    )
+
+    with pytest.raises(SectionHumanizationError, match="FACT_ID_NOT_ALLOWED"):
+        _humanize(
+            section,
+            conclusion_schema,
+            context,
+            entity_recognizer,
+            client,
+            allowed_fact_ids=("fact-1",),
+        )
+    assert client.prompts == []
+
+
 def test_humanizer_preserves_quantities_instead_of_only_using_an_allowlist(
     conclusion_schema: dict[str, object],
     entity_recognizer: EntityRecognizer,
@@ -435,6 +536,242 @@ def test_humanizer_preserves_quantities_instead_of_only_using_an_allowlist(
             allowed_fact_ids=("fact-1",),
             allowed_quantitative_claims=("12 channels", "13 channels"),
         )
+
+
+def test_humanizer_fails_closed_when_quantity_authorities_disagree(
+    conclusion_section: ConclusionSection,
+    conclusion_schema: dict[str, object],
+    entity_recognizer: EntityRecognizer,
+) -> None:
+    fact = TechnicalFact(
+        fact_id="fact-1",
+        category="measurable_findings",
+        statement="The controller validates 12 channels.",
+        source_pages=(1,),
+        confidence=0.9,
+        allowed_for_report=True,
+    )
+    inconsistent_context = _validation_context(
+        _technical_facts(facts=(fact,))
+    ).model_copy(update={"allowed_quantitative_claims": ("13 channels",)})
+    client = RecordingModelClient(response=_response())
+
+    with pytest.raises(
+        SectionHumanizationError, match="QUANTITY_AUTHORITY_MISMATCH"
+    ):
+        _humanize(
+            conclusion_section,
+            conclusion_schema,
+            inconsistent_context,
+            entity_recognizer,
+            client,
+        )
+    assert client.prompts == []
+
+
+def test_humanizer_rejects_quantity_token_wrapped_in_unapproved_claim(
+    conclusion_schema: dict[str, object],
+    entity_recognizer: EntityRecognizer,
+) -> None:
+    fact = TechnicalFact(
+        fact_id="fact-1",
+        category="measurable_findings",
+        statement="The controller validates 12 channels.",
+        source_pages=(1,),
+        confidence=0.9,
+        allowed_for_report=True,
+    )
+    context = _validation_context(_technical_facts(facts=(fact,)))
+    section = ConclusionSection(
+        section_title="Conclusion",
+        paragraphs=("The controller validates 12 channels.",),
+        numbered_items=(),
+        used_fact_ids=("fact-1",),
+    )
+    client = RecordingModelClient(
+        response=_response(
+            "The controller validates 12 channels.",
+            used_fact_ids=["fact-1"],
+        )
+    )
+
+    with pytest.raises(
+        SectionHumanizationError, match="QUANTITY_AUTHORITY_INVALID"
+    ):
+        _humanize(
+            section,
+            conclusion_schema,
+            context,
+            entity_recognizer,
+            client,
+            allowed_fact_ids=("fact-1",),
+            allowed_quantitative_claims=(
+                "An unapproved sentence happens to contain 12 channels.",
+            ),
+        )
+    assert client.prompts == []
+
+
+def test_humanizer_rejects_original_quantities_outside_caller_subset_before_model(
+    conclusion_schema: dict[str, object],
+    entity_recognizer: EntityRecognizer,
+) -> None:
+    fact = TechnicalFact(
+        fact_id="fact-1",
+        category="measurable_findings",
+        statement="The controller validates 12 channels and 13 channels.",
+        source_pages=(1,),
+        confidence=0.9,
+        allowed_for_report=True,
+    )
+    context = _validation_context(_technical_facts(facts=(fact,)))
+    section = ConclusionSection(
+        section_title="Conclusion",
+        paragraphs=("The controller validates 13 channels.",),
+        numbered_items=(),
+        used_fact_ids=("fact-1",),
+    )
+    client = RecordingModelClient(
+        response=_response(
+            "The controller validates 13 channels.",
+            used_fact_ids=["fact-1"],
+        )
+    )
+
+    with pytest.raises(SectionHumanizationError, match="QUANTIFICATION_NOT_ALLOWED"):
+        _humanize(
+            section,
+            conclusion_schema,
+            context,
+            entity_recognizer,
+            client,
+            allowed_fact_ids=("fact-1",),
+            allowed_quantitative_claims=("12 channels",),
+        )
+    assert client.prompts == []
+
+
+@pytest.mark.parametrize(
+    "rewritten",
+    (
+        "The controller destroys the system.",
+        "The archive stores unrelated records.",
+        "The controller validates the system and destroys records.",
+    ),
+)
+def test_humanizer_rejects_changed_or_added_factual_lexical_anchors(
+    rewritten: str,
+    conclusion_section: ConclusionSection,
+    conclusion_schema: dict[str, object],
+    report_validation_context: ReportValidationContext,
+    entity_recognizer: EntityRecognizer,
+) -> None:
+    client = RecordingModelClient(response=_response(rewritten))
+
+    with pytest.raises(SectionHumanizationError, match="FACT_CONTENT_CHANGED"):
+        _humanize(
+            conclusion_section,
+            conclusion_schema,
+            report_validation_context,
+            entity_recognizer,
+            client,
+            word_target=8 if "and" in rewritten else 5,
+        )
+
+
+def test_humanizer_allows_only_explicit_style_filler_removal(
+    conclusion_schema: dict[str, object],
+    report_validation_context: ReportValidationContext,
+    entity_recognizer: EntityRecognizer,
+) -> None:
+    section = ConclusionSection(
+        section_title="Conclusion",
+        paragraphs=("Additionally, the controller validates the system.",),
+        numbered_items=(),
+        used_fact_ids=(),
+    )
+
+    result = _humanize(
+        section,
+        conclusion_schema,
+        report_validation_context,
+        entity_recognizer,
+        RecordingModelClient(response=_response()),
+        word_target=5,
+    )
+
+    assert result.paragraphs == ("The controller validates the system.",)
+
+
+def test_humanizer_rejects_person_outside_frozen_name_authority(
+    conclusion_section: ConclusionSection,
+    conclusion_schema: dict[str, object],
+    report_validation_context: ReportValidationContext,
+) -> None:
+    with pytest.raises(SectionHumanizationError, match="PERSON_NAME_CHANGED"):
+        _humanize(
+            conclusion_section,
+            conclusion_schema,
+            report_validation_context,
+            FakeEntityRecognizer(persons=("Ada Lovelace",)),
+            RecordingModelClient(
+                response=_response("Ada Lovelace validates the controller.")
+            ),
+            word_target=5,
+        )
+
+
+@pytest.mark.parametrize(
+    "rewritten",
+    (
+        "According to approved evidence, the controller validates the system.",
+        "The study reports that the controller validates the system.",
+        "Research by Ada Lovelace validates the controller.",
+    ),
+)
+def test_humanizer_rejects_deterministic_source_attribution_forms(
+    rewritten: str,
+    conclusion_section: ConclusionSection,
+    conclusion_schema: dict[str, object],
+    report_validation_context: ReportValidationContext,
+    entity_recognizer: EntityRecognizer,
+) -> None:
+    with pytest.raises(
+        SectionHumanizationError, match="SOURCE_ATTRIBUTION_FORBIDDEN"
+    ):
+        _humanize(
+            conclusion_section,
+            conclusion_schema,
+            report_validation_context,
+            entity_recognizer,
+            RecordingModelClient(response=_response(rewritten)),
+            word_target=len(rewritten.replace(",", "").replace(".", "").split()),
+        )
+
+
+def test_humanizer_does_not_treat_report_as_attribution_in_technical_context(
+    conclusion_schema: dict[str, object],
+    report_validation_context: ReportValidationContext,
+    entity_recognizer: EntityRecognizer,
+) -> None:
+    paragraph = "The report generator validates the system."
+    section = ConclusionSection(
+        section_title="Conclusion",
+        paragraphs=(paragraph,),
+        numbered_items=(),
+        used_fact_ids=(),
+    )
+
+    result = _humanize(
+        section,
+        conclusion_schema,
+        report_validation_context,
+        entity_recognizer,
+        RecordingModelClient(response=_response(paragraph)),
+        word_target=6,
+    )
+
+    assert result == section
 
 
 @pytest.mark.parametrize(
@@ -476,6 +813,61 @@ def test_humanizer_preserves_the_exact_primary_organization_and_adds_no_others(
             FakeEntityRecognizer(orgs=recognized),
             RecordingModelClient(response=_response(rewritten)),
             word_target=5 if "and" not in rewritten else 8,
+        )
+
+
+@pytest.mark.parametrize(
+    "variant",
+    (
+        "NORTHBRIDGE SYSTEMS",
+        "NorthBridge Systems",
+        "Ｎｏｒｔｈｂｒｉｄｇｅ Ｓｙｓｔｅｍｓ",
+    ),
+)
+def test_humanizer_rejects_normalized_primary_organization_surface_variants(
+    variant: str,
+    conclusion_section: ConclusionSection,
+    conclusion_schema: dict[str, object],
+    report_validation_context: ReportValidationContext,
+    entity_recognizer: EntityRecognizer,
+) -> None:
+    rewritten = f"{variant} validates the controller."
+
+    with pytest.raises(SectionHumanizationError, match="ORGANIZATION_NAME_CHANGED"):
+        _humanize(
+            conclusion_section,
+            conclusion_schema,
+            report_validation_context,
+            entity_recognizer,
+            RecordingModelClient(response=_response(rewritten)),
+            word_target=3 if variant.startswith("Ｎ") else 5,
+        )
+
+
+def test_humanizer_rejects_added_variant_when_exact_organization_is_preserved(
+    conclusion_schema: dict[str, object],
+    report_validation_context: ReportValidationContext,
+    entity_recognizer: EntityRecognizer,
+) -> None:
+    section = ConclusionSection(
+        section_title="Conclusion",
+        paragraphs=("Northbridge Systems validates the controller.",),
+        numbered_items=(),
+        used_fact_ids=(),
+    )
+    rewritten = (
+        "Northbridge Systems validates the controller; "
+        "NORTHBRIDGE SYSTEMS stores records."
+    )
+
+    with pytest.raises(SectionHumanizationError, match="ORGANIZATION_NAME_CHANGED"):
+        _humanize(
+            section,
+            conclusion_schema,
+            report_validation_context,
+            entity_recognizer,
+            RecordingModelClient(response=_response(rewritten)),
+            word_target=9,
         )
 
 
@@ -581,4 +973,103 @@ def test_humanizer_wraps_model_and_type_failures_in_one_error_type(
             report_validation_context,
             entity_recognizer,
             RecordingModelClient(response=["not", "an", "object"]),
+        )
+
+
+def test_humanizer_wraps_unknown_section_name_with_stable_error_code(
+    conclusion_section: ConclusionSection,
+    conclusion_schema: dict[str, object],
+    report_validation_context: ReportValidationContext,
+    entity_recognizer: EntityRecognizer,
+) -> None:
+    with pytest.raises(SectionHumanizationError, match="SECTION_NAME_INVALID"):
+        humanize_section(
+            "unknown_section",
+            conclusion_section,
+            schema=conclusion_schema,
+            selected_language="English",
+            primary_organization="Northbridge Systems",
+            allowed_fact_ids=(),
+            allowed_quantitative_claims=(),
+            word_target=5,
+            model_client=RecordingModelClient(response=_response()),
+            validation_context=report_validation_context,
+            entity_recognizer=entity_recognizer,
+        )
+
+
+def test_humanizer_wraps_model_invocation_exception_with_stable_error_code(
+    conclusion_section: ConclusionSection,
+    conclusion_schema: dict[str, object],
+    report_validation_context: ReportValidationContext,
+    entity_recognizer: EntityRecognizer,
+) -> None:
+    with pytest.raises(
+        SectionHumanizationError, match="MODEL_INVOCATION_FAILED"
+    ):
+        humanize_section(
+            "conclusion",
+            conclusion_section,
+            schema=conclusion_schema,
+            selected_language="English",
+            primary_organization="Northbridge Systems",
+            allowed_fact_ids=(),
+            allowed_quantitative_claims=(),
+            word_target=5,
+            model_client=RaisingModelClient(),
+            validation_context=report_validation_context,
+            entity_recognizer=entity_recognizer,
+        )
+
+
+def test_humanizer_wraps_entity_recognizer_exception_with_stable_error_code(
+    conclusion_section: ConclusionSection,
+    conclusion_schema: dict[str, object],
+    report_validation_context: ReportValidationContext,
+) -> None:
+    with pytest.raises(
+        SectionHumanizationError, match="ENTITY_RECOGNITION_FAILED"
+    ):
+        humanize_section(
+            "conclusion",
+            conclusion_section,
+            schema=conclusion_schema,
+            selected_language="English",
+            primary_organization="Northbridge Systems",
+            allowed_fact_ids=(),
+            allowed_quantitative_claims=(),
+            word_target=5,
+            model_client=RecordingModelClient(response=_response()),
+            validation_context=report_validation_context,
+            entity_recognizer=RaisingEntityRecognizer(),
+        )
+
+
+def test_humanizer_wraps_section_type_mismatch_with_stable_error_code(
+    conclusion_schema: dict[str, object],
+    report_validation_context: ReportValidationContext,
+    entity_recognizer: EntityRecognizer,
+) -> None:
+    wrong_type = BackgroundGoalsSection(
+        section_title="Background and Goals",
+        paragraphs=("The controller validates the system.",),
+        numbered_items=(),
+        used_fact_ids=(),
+        goals=("Validation remains bounded.",),
+        table=None,
+    )
+
+    with pytest.raises(SectionHumanizationError, match="SECTION_TYPE_MISMATCH"):
+        humanize_section(
+            "conclusion",
+            wrong_type,
+            schema=conclusion_schema,
+            selected_language="English",
+            primary_organization="Northbridge Systems",
+            allowed_fact_ids=(),
+            allowed_quantitative_claims=(),
+            word_target=5,
+            model_client=RecordingModelClient(response=_response()),
+            validation_context=report_validation_context,
+            entity_recognizer=entity_recognizer,
         )

@@ -48,6 +48,33 @@ _PRONOUN_POLICY = (
     "Forbid first-person, second-person, and third-person personal, possessive, "
     "and reflexive pronouns."
 )
+_CONTENT_FUNCTION_WORDS = frozenset(
+    {
+        "a",
+        "an",
+        "and",
+        "as",
+        "at",
+        "by",
+        "for",
+        "from",
+        "in",
+        "of",
+        "on",
+        "or",
+        "the",
+        "to",
+        "with",
+    }
+)
+_HUMANIZER_STYLE_FILLERS = frozenset(
+    {
+        "actually",
+        "additionally",
+        "clearly",
+        "notably",
+    }
+)
 _HUMANIZER_SPEC = PromptSpec(
     prompt_id="report.humanizer.section.v1",
     source_nodes=(),
@@ -88,13 +115,17 @@ def humanize_section(
     """Return one fully revalidated English section replacement candidate."""
 
     try:
-        expected_model = section_model_for_id(section_name)
+        try:
+            expected_model = section_model_for_id(section_name)
+        except ValueError as exc:
+            _fail("SECTION_NAME_INVALID", str(exc), cause=exc)
         if type(section) is not expected_model:
             _fail(
                 "SECTION_TYPE_MISMATCH",
                 f"{section_name!r} requires {expected_model.__name__}",
             )
         _validate_inputs(
+            section=section,
             selected_language=selected_language,
             primary_organization=primary_organization,
             allowed_fact_ids=allowed_fact_ids,
@@ -160,6 +191,7 @@ def humanize_section(
 
 def _validate_inputs(
     *,
+    section: BaseSection,
     selected_language: object,
     primary_organization: str,
     allowed_fact_ids: Collection[str],
@@ -187,33 +219,84 @@ def _validate_inputs(
         )
     context_fact_ids = set(validation_context.allowed_fact_ids)
     if validation_context.technical_facts is not None:
-        context_fact_ids.update(
+        derived_fact_ids = {
             fact.fact_id for fact in validation_context.technical_facts.facts
-        )
+        }
+        if derived_fact_ids != context_fact_ids:
+            _fail(
+                "FACT_AUTHORITY_MISMATCH",
+                "frozen fact IDs disagree with technical-fact authority",
+            )
     unauthorized_ids = sorted(set(allowed_fact_ids) - context_fact_ids)
     if unauthorized_ids:
         _fail(
             "FACT_AUTHORITY_INVALID",
             f"allowed_fact_ids exceed frozen context: {unauthorized_ids}",
         )
-    context_claims = list(validation_context.allowed_quantitative_claims)
-    if validation_context.technical_facts is not None:
-        context_claims.extend(
-            fact.statement for fact in validation_context.technical_facts.facts
+    original_ids = set(section.used_fact_ids)
+    invalid_context_ids = sorted(original_ids - context_fact_ids)
+    if invalid_context_ids:
+        _fail(
+            "FACT_ID_NOT_ALLOWED",
+            f"original section uses fact IDs outside frozen context: {invalid_context_ids}",
         )
-    context_tokens = {
-        token for claim in context_claims for token in quantitative_tokens(claim)
+    invalid_caller_ids = sorted(original_ids - set(allowed_fact_ids))
+    if invalid_caller_ids:
+        _fail(
+            "FACT_ID_NOT_ALLOWED",
+            f"original section uses fact IDs outside caller subset: {invalid_caller_ids}",
+        )
+    context_quantity_entries = {
+        _normalize_authority(claim)
+        for claim in validation_context.allowed_quantitative_claims
     }
-    supplied_tokens = {
-        token
-        for claim in allowed_quantitative_claims
-        for token in quantitative_tokens(claim)
+    if validation_context.technical_facts is not None:
+        derived_quantity_entries = {
+            _normalize_authority(token)
+            for fact in validation_context.technical_facts.facts
+            for token in quantitative_tokens(fact.statement)
+        }
+        if derived_quantity_entries != context_quantity_entries:
+            _fail(
+                "QUANTITY_AUTHORITY_MISMATCH",
+                "frozen quantitative claims disagree with technical-fact authority",
+            )
+    supplied_entries = {
+        _normalize_authority(claim) for claim in allowed_quantitative_claims
     }
-    unauthorized_quantities = sorted(supplied_tokens - context_tokens)
+    unauthorized_quantities = sorted(supplied_entries - context_quantity_entries)
     if unauthorized_quantities:
         _fail(
             "QUANTITY_AUTHORITY_INVALID",
-            f"allowed quantities exceed frozen context: {unauthorized_quantities}",
+            "allowed quantitative claims must exactly match frozen canonical entries: "
+            f"{unauthorized_quantities}",
+        )
+    original_text = collect_visible_text(section)
+    _validate_no_source_attribution(original_text)
+    _validate_no_source_metadata(original_text)
+    _validate_no_prohibited_source_fragments(
+        original_text,
+        validation_context,
+    )
+    original_quantities = {
+        _normalize_authority(token)
+        for token in quantitative_tokens(original_text)
+    }
+    invalid_context_quantities = sorted(
+        original_quantities - context_quantity_entries
+    )
+    if invalid_context_quantities:
+        _fail(
+            "QUANTIFICATION_NOT_ALLOWED",
+            "original section contains quantities outside frozen context: "
+            f"{invalid_context_quantities}",
+        )
+    invalid_caller_quantities = sorted(original_quantities - supplied_entries)
+    if invalid_caller_quantities:
+        _fail(
+            "QUANTIFICATION_NOT_ALLOWED",
+            "original section contains quantities outside caller subset: "
+            f"{invalid_caller_quantities}",
         )
 
 
@@ -239,19 +322,18 @@ def _validate_replacement(
 
     original_text = collect_visible_text(original)
     replacement_text = collect_visible_text(replacement)
-    if original_text.count(primary_organization) != replacement_text.count(
-        primary_organization
-    ):
-        _fail(
-            "ORGANIZATION_NAME_CHANGED",
-            "the exact primary organization occurrences must be preserved",
-        )
+    _validate_primary_organization_mentions(
+        original_text,
+        replacement_text,
+        primary_organization,
+    )
     _validate_detected_entities(
         replacement,
         primary_organization=primary_organization,
         validation_context=validation_context,
         entity_recognizer=entity_recognizer,
     )
+    _validate_no_source_attribution(replacement_text)
     _validate_no_source_metadata(replacement_text)
     _validate_no_prohibited_source_fragments(
         replacement_text,
@@ -280,6 +362,8 @@ def _validate_replacement(
             hard_validation_codes[0],
             f"candidate failed authoritative section validation: {list(validation.error_codes)}",
         )
+
+    _validate_fact_content_anchors(original, replacement)
 
     original_quantities = quantitative_tokens(original_text)
     replacement_quantities = quantitative_tokens(replacement_text)
@@ -346,6 +430,38 @@ def _validate_structure(original: BaseSection, replacement: BaseSection) -> None
             _fail("SECTION_STRUCTURE_CHANGED", "table row structure must remain unchanged")
 
 
+def _validate_fact_content_anchors(
+    original: BaseSection,
+    replacement: BaseSection,
+) -> None:
+    original_values = tuple(_visible_strings(original))
+    replacement_values = tuple(_visible_strings(replacement))
+    if len(original_values) != len(replacement_values):
+        _fail(
+            "SECTION_STRUCTURE_CHANGED",
+            "visible string boundaries must remain aligned",
+        )
+    for index, (original_text, replacement_text) in enumerate(
+        zip(original_values, replacement_values, strict=True)
+    ):
+        if _fact_anchors(replacement_text) != _fact_anchors(original_text):
+            _fail(
+                "FACT_CONTENT_CHANGED",
+                f"visible string {index} changed factual lexical anchors",
+            )
+
+
+def _fact_anchors(text: str) -> tuple[str, ...]:
+    normalized = unicodedata.normalize("NFKC", text).casefold()
+    return tuple(
+        token
+        for token in re.findall(r"[^\W_]+(?:['’][^\W_]+)?", normalized)
+        if not token.isdecimal()
+        and token not in _CONTENT_FUNCTION_WORDS
+        and token not in _HUMANIZER_STYLE_FILLERS
+    )
+
+
 def _validate_detected_entities(
     section: BaseSection,
     *,
@@ -361,15 +477,105 @@ def _validate_detected_entities(
             if term
         ),
     }
+    allowed_persons = {
+        _normalize_authority(validation_context.request.name),
+        *(
+            _normalize_authority(name)
+            for name in validation_context.allowed_person_names
+            if name
+        ),
+    }
     for visible_text in _visible_strings(section):
-        for entity in entity_recognizer.recognize(visible_text):
-            if entity.label in {"ORG", "PRODUCT"} and _normalize_authority(
-                entity.text
-            ) not in allowed_entities:
+        try:
+            entities = entity_recognizer.recognize(visible_text)
+        except Exception as exc:
+            _fail("ENTITY_RECOGNITION_FAILED", str(exc), cause=exc)
+        for entity in entities:
+            normalized = _normalize_authority(entity.text)
+            if entity.label == "PERSON" and normalized not in allowed_persons:
+                _fail(
+                    "PERSON_NAME_CHANGED",
+                    f"unauthorized person: {entity.text!r}",
+                )
+            if entity.label in {"ORG", "PRODUCT"} and normalized not in allowed_entities:
                 _fail(
                     "ORGANIZATION_NAME_CHANGED",
                     f"unauthorized organization or product: {entity.text!r}",
                 )
+
+
+def _validate_primary_organization_mentions(
+    original_text: str,
+    replacement_text: str,
+    primary_organization: str,
+) -> None:
+    original_mentions = _normalized_equivalent_mentions(
+        original_text,
+        primary_organization,
+    )
+    replacement_mentions = _normalized_equivalent_mentions(
+        replacement_text,
+        primary_organization,
+    )
+    if len(replacement_mentions) != len(original_mentions):
+        _fail(
+            "ORGANIZATION_NAME_CHANGED",
+            "normalized primary-organization mention count must remain unchanged",
+        )
+    invalid_surfaces = tuple(
+        surface for surface in replacement_mentions if surface != primary_organization
+    )
+    if invalid_surfaces:
+        _fail(
+            "ORGANIZATION_NAME_CHANGED",
+            f"primary organization must use its exact frozen surface: {invalid_surfaces}",
+        )
+
+
+def _normalized_equivalent_mentions(text: str, authority: str) -> tuple[str, ...]:
+    normalized_text, source_indices = _nfkc_casefold_with_source_indices(text)
+    normalized_authority = _normalize_authority(authority)
+    if not normalized_authority:
+        return ()
+    authority_pattern = r"\s+".join(
+        re.escape(token) for token in normalized_authority.split()
+    )
+    pattern = re.compile(rf"(?<!\w){authority_pattern}(?!\w)")
+    mentions: list[str] = []
+    for match in pattern.finditer(normalized_text):
+        if match.end() <= match.start():
+            continue
+        source_start = source_indices[match.start()]
+        source_end = source_indices[match.end() - 1] + 1
+        mentions.append(text[source_start:source_end])
+    return tuple(mentions)
+
+
+def _nfkc_casefold_with_source_indices(text: str) -> tuple[str, tuple[int, ...]]:
+    normalized_parts: list[str] = []
+    source_indices: list[int] = []
+    for index, character in enumerate(text):
+        normalized = unicodedata.normalize("NFKC", character).casefold()
+        normalized_parts.append(normalized)
+        source_indices.extend(index for _ in normalized)
+    return "".join(normalized_parts), tuple(source_indices)
+
+
+def _validate_no_source_attribution(replacement_text: str) -> None:
+    source_noun = r"(?:study|research|paper|report|findings)"
+    attribution_verb = (
+        r"(?:concludes?|finds?|found|indicates?|reports?|shows?|states?|suggests?)"
+    )
+    patterns = (
+        re.compile(r"\baccording\s+to\b", re.IGNORECASE),
+        re.compile(rf"\b{source_noun}\s+(?:by|from|of)\b", re.IGNORECASE),
+        re.compile(rf"\b{source_noun}\s+{attribution_verb}\b", re.IGNORECASE),
+    )
+    if any(pattern.search(replacement_text) for pattern in patterns):
+        _fail(
+            "SOURCE_ATTRIBUTION_FORBIDDEN",
+            "replacement contains deterministic source-attribution language",
+        )
 
 
 def _validate_no_prohibited_source_fragments(
