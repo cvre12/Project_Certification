@@ -51,6 +51,22 @@ def _fact_sort_key(
     )
 
 
+def frozen_report_authority(
+    technical_facts: TechnicalFacts,
+) -> tuple[frozenset[str], tuple[str, ...], tuple[str, ...]]:
+    """Project frozen paper facts into report fact, term, and organization authority."""
+
+    organizations = _union_sorted(technical_facts.prohibited.organizations)
+    organization_keys = {_normalized_text(value) for value in organizations}
+    technical_terms = _union_sorted(
+        term
+        for term in technical_facts.technical_terms
+        if _normalized_text(term) not in organization_keys
+    )
+    fact_ids = frozenset(fact.fact_id for fact in technical_facts.facts)
+    return fact_ids, technical_terms, organizations
+
+
 def merge_chunk_facts(
     paper: CleanedPaper,
     candidates: Sequence[PaperChunkResult],

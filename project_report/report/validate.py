@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, computed_field
 
 from project_report.models.input import ReportRequest, WordBudget
 from project_report.nlp.entities import EntityRecognizer
+from project_report.paper.ingestion import frozen_report_authority
 from project_report.paper.models import TechnicalFacts
 from project_report.report.models import BaseSection, ReportIR, StructuredTable
 from project_report.report.word_count import count_section_words, count_team_words
@@ -80,6 +81,39 @@ class ReportValidationContext(BaseModel):
     allowed_technical_terms: tuple[str, ...] = ()
     technical_facts: TechnicalFacts | None = None
     forbidden_source_fragments: tuple[str, ...] = ()
+
+
+def validation_context_from_frozen_inputs(
+    request: ReportRequest,
+    budget: WordBudget,
+    strategies: WritingStrategySelection,
+    technical_facts: TechnicalFacts,
+) -> ReportValidationContext:
+    """Build report-validation authority exclusively from frozen workflow inputs."""
+
+    allowed_fact_ids, allowed_technical_terms, prohibited_organizations = (
+        frozen_report_authority(technical_facts)
+    )
+    allowed_quantitative_claims = tuple(
+        sorted(
+            {
+                claim
+                for fact in technical_facts.facts
+                for claim in quantitative_tokens(fact.statement)
+            },
+            key=lambda claim: (claim.casefold(), claim),
+        )
+    )
+    return ReportValidationContext(
+        request=request,
+        word_budget=budget,
+        strategies=strategies,
+        allowed_fact_ids=allowed_fact_ids,
+        allowed_quantitative_claims=allowed_quantitative_claims,
+        allowed_technical_terms=allowed_technical_terms,
+        technical_facts=technical_facts,
+        forbidden_source_fragments=prohibited_organizations,
+    )
 
 
 _CJK_PATTERN: Final[re.Pattern[str]] = re.compile(
@@ -1424,6 +1458,7 @@ __all__ = [
     "WORD_TARGET_TOLERANCE",
     "collect_visible_text",
     "quantitative_tokens",
+    "validation_context_from_frozen_inputs",
     "validate_personal_pronouns",
     "validate_report_ir",
     "validate_section",

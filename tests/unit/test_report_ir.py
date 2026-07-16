@@ -19,6 +19,7 @@ from project_report.report.models import (
     StructuredTable,
     TechnicalSolutionSection,
 )
+from project_report.report import generate as report_generate
 from project_report.report.validate import (
     ReportValidationContext,
     quantitative_tokens,
@@ -210,6 +211,180 @@ def _context(organization: str = "Northbridge Systems") -> ReportValidationConte
         ),
         allowed_quantitative_claims=("12 percent",),
     )
+
+
+def test_frozen_authority_context_uses_only_frozen_paper_inputs() -> None:
+    prohibited = ProhibitedPaperMetadata(
+        paper_title=None,
+        authors=(),
+        affiliations=(),
+        organizations=(
+            "Eastlake Research Institute",
+            "  Eastlake   Research Institute  ",
+        ),
+        doi=None,
+        publication_details=(),
+        dates=(),
+        references_citations=(),
+        patents_ip_identifiers=(),
+        formulas_equations=(),
+        figure_table_content_captions=(),
+    )
+    technical_facts = TechnicalFacts(
+        facts=(
+            TechnicalFact(
+                fact_id="fact-range",
+                category="measurable_findings",
+                statement="The supported range is 3–5 ms at 12kg·m/s².",
+                source_pages=(2,),
+                confidence=1.0,
+                allowed_for_report=True,
+            ),
+            TechnicalFact(
+                fact_id="fact-improvement",
+                category="measurable_findings",
+                statement="The result improves by twelve percent.",
+                source_pages=(1,),
+                confidence=1.0,
+                allowed_for_report=True,
+            ),
+        ),
+        technical_terms=(
+            "Spectral Boundary Mapper",
+            "Finite Element Analysis",
+            "  Finite   Element Analysis  ",
+        ),
+        prohibited=prohibited,
+    )
+    base = _context()
+
+    context = report_generate.validation_context_from_frozen_inputs(
+        request=base.request,
+        budget=base.word_budget,
+        strategies=base.strategies,
+        technical_facts=technical_facts,
+    )
+
+    assert context.allowed_fact_ids == frozenset(
+        {"fact-improvement", "fact-range"}
+    )
+    assert context.allowed_quantitative_claims == (
+        "12 percent",
+        "12kg·m/s²",
+        "3-5 ms",
+    )
+    assert context.allowed_technical_terms == (
+        "Finite Element Analysis",
+        "Spectral Boundary Mapper",
+    )
+    assert context.forbidden_source_fragments == (
+        "Eastlake Research Institute",
+    )
+    assert context.technical_facts is technical_facts
+    assert context.allowed_person_names == ()
+    assert context.allowed_language_exemptions == ()
+
+
+def test_frozen_authority_accepts_exact_term_fact_id_and_complete_quantity() -> None:
+    base = _context()
+    technical_facts = TechnicalFacts(
+        facts=(
+            TechnicalFact(
+                fact_id="fact-range",
+                category="measurable_findings",
+                statement=(
+                    "Finite Element Analysis supports a measured range of 3–5 ms."
+                ),
+                source_pages=(1,),
+                confidence=1.0,
+                allowed_for_report=True,
+            ),
+        ),
+        technical_terms=("Finite Element Analysis",),
+        prohibited=ProhibitedPaperMetadata(
+            paper_title=None,
+            authors=(),
+            affiliations=(),
+            organizations=(),
+            doi=None,
+            publication_details=(),
+            dates=(),
+            references_citations=(),
+            patents_ip_identifiers=(),
+            formulas_equations=(),
+            figure_table_content_captions=(),
+        ),
+    )
+    context = report_generate.validation_context_from_frozen_inputs(
+        request=base.request,
+        budget=base.word_budget,
+        strategies=base.strategies,
+        technical_facts=technical_facts,
+    )
+    report = _report().model_copy(
+        update={
+            "technical_solution": _report().technical_solution.model_copy(
+                update={
+                    "paragraphs": (
+                        "Finite Element Analysis supports the 3–5 ms range.",
+                    ),
+                    "used_fact_ids": ("fact-range",),
+                }
+            )
+        }
+    )
+
+    result = validate_report_ir(
+        report,
+        context=context,
+        entity_recognizer=FakeEntityRecognizer(
+            entities=(("Finite Element Analysis", "PRODUCT"),)
+        ),
+    )
+
+    assert "FACT_ID_NOT_ALLOWED" not in result.error_codes
+    assert "QUANTIFICATION_NOT_ALLOWED" not in result.error_codes
+    assert "ORGANIZATION_NAME_CHANGED" not in result.error_codes
+
+
+def test_frozen_authority_rejects_prohibited_organizations_in_visible_fields() -> None:
+    base = _context()
+    technical_facts = TechnicalFacts(
+        facts=(),
+        technical_terms=("Finite Element Analysis",),
+        prohibited=ProhibitedPaperMetadata(
+            paper_title=None,
+            authors=(),
+            affiliations=(),
+            organizations=("Eastlake Research Institute",),
+            doi=None,
+            publication_details=(),
+            dates=(),
+            references_citations=(),
+            patents_ip_identifiers=(),
+            formulas_equations=(),
+            figure_table_content_captions=(),
+        ),
+    )
+    context = report_generate.validation_context_from_frozen_inputs(
+        request=base.request,
+        budget=base.word_budget,
+        strategies=base.strategies,
+        technical_facts=technical_facts,
+    )
+    report = _report().model_copy(
+        update={"document_title": "Eastlake Research Institute Validation"}
+    )
+
+    result = validate_report_ir(
+        report,
+        context=context,
+        entity_recognizer=FakeEntityRecognizer(
+            entities=(("Eastlake Research Institute", "ORG"),)
+        ),
+    )
+
+    assert "PROHIBITED_SOURCE_CONTENT" in result.error_codes
 
 
 @pytest.fixture()

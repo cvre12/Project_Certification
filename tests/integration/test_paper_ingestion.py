@@ -12,6 +12,12 @@ from project_report.paper.models import (
     ProhibitedPaperMetadata,
     TechnicalFact,
 )
+from project_report.models.input import ReportRequest, WordBudget
+from project_report.report import generate as report_generate
+from project_report.writing_strategy.models import (
+    WritingStrategy,
+    WritingStrategySelection,
+)
 
 
 def sample_cleaned_paper() -> CleanedPaper:
@@ -82,6 +88,64 @@ def test_merge_separates_technical_terms_and_organizations() -> None:
     assert report.candidate_count == 2
     assert report.accepted_fact_count == 1
     assert report.duplicate_fact_count == 1
+
+
+def test_merged_frozen_authority_feeds_report_validation_context() -> None:
+    paper = sample_cleaned_paper()
+    chunks = chunk_cleaned_paper(paper, max_words=12, overlap_words=2)
+    facts, _ = merge_chunk_facts(
+        paper,
+        sample_chunk_results(chunks),
+        max_words=12,
+        overlap_words=2,
+    )
+    request = ReportRequest(
+        name="Iris Vale",
+        organization="Northbridge Systems",
+        position="Research Lead",
+        work_content="Applied research and system validation.",
+        team_position=1,
+        total_words=120,
+        pdf_path=Path("paper.pdf"),
+    )
+    budget = WordBudget(
+        total=120,
+        executive_summary=20,
+        background_goals=30,
+        team=10,
+        technical_solution=30,
+        outcomes=20,
+        conclusion=10,
+    )
+    strategy = WritingStrategy(
+        strategy_id="technical_solution_001",
+        source_node="17683823302440",
+        source_index=1,
+        prompt_instruction="Use a continuous technical flow.",
+        table_mode="forbidden",
+        table_count=0,
+        numbering_mode="forbidden",
+        structure_family="continuous_flow",
+    )
+    strategies = WritingStrategySelection(
+        background_goal=strategy,
+        goal_presentation=strategy,
+        technical_solution=strategy,
+        outcomes=strategy,
+    )
+
+    context = report_generate.validation_context_from_frozen_inputs(
+        request=request,
+        budget=budget,
+        strategies=strategies,
+        technical_facts=facts,
+    )
+
+    assert context.allowed_fact_ids == frozenset({"fact-0"})
+    assert context.allowed_technical_terms == ("Finite Element Analysis",)
+    assert context.forbidden_source_fragments == (
+        "Eastlake Research Institute",
+    )
 
 
 def test_merge_sorts_candidates_and_unions_candidate_metadata() -> None:

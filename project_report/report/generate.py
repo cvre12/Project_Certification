@@ -18,6 +18,7 @@ from project_report.report.models import (
     OutcomesSection,
     TechnicalSolutionSection,
 )
+from project_report.report.validate import validation_context_from_frozen_inputs
 
 
 class ModelClient(Protocol):
@@ -182,5 +183,6 @@ __all__ = [
     "generate_section",
     "invoke_model_client",
     "parse_model_object",
+    "validation_context_from_frozen_inputs",
     "validate_schema_object_shape",
 ]
