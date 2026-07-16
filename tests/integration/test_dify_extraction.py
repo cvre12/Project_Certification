@@ -214,6 +214,38 @@ def test_archives_complete_data_flow(dify_yaml: Path, tmp_path: Path) -> None:
     assert (tmp_path / "dify-dataflow" / "workflow.md").read_bytes() == first_map_bytes
 
 
+def test_archives_parameter_extractor_query_on_node(
+    dify_yaml: Path, tmp_path: Path
+) -> None:
+    extract_dify_assets(dify_yaml, tmp_path)
+    dataflow = json.loads(
+        (tmp_path / "dify-dataflow" / "manifest.json").read_text(encoding="utf-8")
+    )
+
+    parameter_extractor = dataflow["nodes"]["1766373533955"]
+    expected_query = {
+        "producer_node": "1766373136953",
+        "output_variable": "text",
+        "location": "query",
+    }
+    assert parameter_extractor["additional_inputs"] == [expected_query]
+
+    consumer_entry = next(
+        entry
+        for entry in dataflow["consumer_map"]
+        if entry["producer_node"] == "1766373136953"
+        and entry["output_variable"] == "text"
+    )
+    assert consumer_entry["consumers"].count(
+        {"consumer_node": "1766373533955", "location": "query"}
+    ) == 1
+
+    workflow = (tmp_path / "dify-dataflow" / "workflow.md").read_text(
+        encoding="utf-8"
+    )
+    assert "additional input `query`: `1766373136953.text`" in workflow
+
+
 def test_rejects_dangling_edge_endpoint(dify_yaml: Path, tmp_path: Path) -> None:
     data = yaml.safe_load(dify_yaml.read_text(encoding="utf-8"))
     data["workflow"]["graph"]["edges"][0]["target"] = "missing-node"

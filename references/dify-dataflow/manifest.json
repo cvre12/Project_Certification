@@ -4134,6 +4134,7 @@
   "node_count": 42,
   "nodes": {
     "1762394282563": {
+      "additional_inputs": [],
       "branches": [],
       "code_inputs": [],
       "declared_outputs": [
@@ -4841,6 +4842,7 @@
       "variable_selector_inputs": []
     },
     "1763025017591": {
+      "additional_inputs": [],
       "branches": [],
       "code_inputs": [],
       "declared_outputs": [],
@@ -4863,6 +4865,7 @@
       ]
     },
     "1763098408846": {
+      "additional_inputs": [],
       "branches": [],
       "code_inputs": [],
       "declared_outputs": [],
@@ -4879,6 +4882,7 @@
       "variable_selector_inputs": []
     },
     "1763520306068": {
+      "additional_inputs": [],
       "branches": [],
       "code_inputs": [],
       "declared_outputs": [],
@@ -4901,6 +4905,7 @@
       "variable_selector_inputs": []
     },
     "1766111897745": {
+      "additional_inputs": [],
       "branches": [],
       "code_inputs": [],
       "declared_outputs": [],
@@ -4962,6 +4967,7 @@
       "variable_selector_inputs": []
     },
     "1766208802413": {
+      "additional_inputs": [],
       "branches": [],
       "code_inputs": [],
       "declared_outputs": [],
@@ -5019,6 +5025,7 @@
       "variable_selector_inputs": []
     },
     "1766208886850": {
+      "additional_inputs": [],
       "branches": [],
       "code_inputs": [],
       "declared_outputs": [],
@@ -5076,6 +5083,7 @@
       "variable_selector_inputs": []
     },
     "1766209161151": {
+      "additional_inputs": [],
       "branches": [],
       "code_inputs": [],
       "declared_outputs": [],
@@ -5133,6 +5141,7 @@
       "variable_selector_inputs": []
     },
     "1766373136953": {
+      "additional_inputs": [],
       "branches": [],
       "code_inputs": [],
       "declared_outputs": [],
@@ -5155,6 +5164,13 @@
       "variable_selector_inputs": []
     },
     "1766373533955": {
+      "additional_inputs": [
+        {
+          "location": "query",
+          "output_variable": "text",
+          "producer_node": "1766373136953"
+        }
+      ],
       "branches": [],
       "code_inputs": [],
       "declared_outputs": [
@@ -5210,6 +5226,7 @@
       "variable_selector_inputs": []
     },
     "1766481043855": {
+      "additional_inputs": [],
       "branches": [],
       "code_inputs": [],
       "declared_outputs": [],
@@ -5232,6 +5249,7 @@
       "variable_selector_inputs": []
     },
     "17666406924790": {
+      "additional_inputs": [],
       "branches": [],
       "code_inputs": [],
       "declared_outputs": [
@@ -5263,6 +5281,7 @@
       "variable_selector_inputs": []
     },
     "17666411303150": {
+      "additional_inputs": [],
       "branches": [],
       "code_inputs": [],
       "declared_outputs": [
@@ -5294,6 +5313,7 @@
       "variable_selector_inputs": []
     },
     "17683822606340": {
+      "additional_inputs": [],
       "branches": [],
       "code_inputs": [],
       "declared_outputs": [
@@ -5325,6 +5345,7 @@
       "variable_selector_inputs": []
     },
     "17683823302440": {
+      "additional_inputs": [],
       "branches": [],
       "code_inputs": [],
       "declared_outputs": [
@@ -5356,6 +5377,7 @@
       "variable_selector_inputs": []
     },
     "17683823313130": {
+      "additional_inputs": [],
       "branches": [],
       "code_inputs": [],
       "declared_outputs": [
@@ -5387,6 +5409,7 @@
       "variable_selector_inputs": []
     },
     "1770180067687": {
+      "additional_inputs": [],
       "branches": [],
       "code_inputs": [],
       "declared_outputs": [],
@@ -5434,6 +5457,7 @@
       "variable_selector_inputs": []
     },
     "1773625898414": {
+      "additional_inputs": [],
       "branches": [
         {
           "case_id": "true",
@@ -5711,6 +5735,7 @@
       ]
     },
     "1773625948669": {
+      "additional_inputs": [],
       "branches": [],
       "code_inputs": [],
       "declared_outputs": [],
@@ -6033,6 +6058,7 @@
       "variable_selector_inputs": []
     },
     "17736259642600": {
+      "additional_inputs": [],
       "branches": [],
       "code_inputs": [],
       "declared_outputs": [],
@@ -6355,6 +6381,7 @@
       "variable_selector_inputs": []
     },
     "17736259646320": {
+      "additional_inputs": [],
       "branches": [],
       "code_inputs": [],
       "declared_outputs": [],
@@ -6677,6 +6704,7 @@
       "variable_selector_inputs": []
     },
     "17736259649330": {
+      "additional_inputs": [],
       "branches": [],
       "code_inputs": [],
       "declared_outputs": [],
@@ -6999,6 +7027,7 @@
       "variable_selector_inputs": []
     },
     "17736259651180": {
+      "additional_inputs": [],
       "branches": [],
       "code_inputs": [],
       "declared_outputs": [],
@@ -7321,6 +7350,7 @@
       "variable_selector_inputs": []
     },
     "17736259711820": {
+      "additional_inputs": [],
       "branches": [],
       "code_inputs": [],
       "declared_outputs": [],
@@ -7643,6 +7673,13 @@
       "variable_selector_inputs": []
     },
     "1773626234361": {
+      "additional_inputs": [
+        {
+          "location": "end.outputs.text",
+          "output_variable": "text",
+          "producer_node": "1773625948669"
+        }
+      ],
       "branches": [],
       "code_inputs": [],
       "declared_outputs": [],
@@ -7657,6 +7694,13 @@
       "variable_selector_inputs": []
     },
     "1773626243919": {
+      "additional_inputs": [
+        {
+          "location": "end.outputs.text",
+          "output_variable": "text",
+          "producer_node": "17736259642600"
+        }
+      ],
       "branches": [],
       "code_inputs": [],
       "declared_outputs": [],
@@ -7671,6 +7715,13 @@
       "variable_selector_inputs": []
     },
     "1773626247521": {
+      "additional_inputs": [
+        {
+          "location": "end.outputs.text",
+          "output_variable": "text",
+          "producer_node": "17736259646320"
+        }
+      ],
       "branches": [],
       "code_inputs": [],
       "declared_outputs": [],
@@ -7685,6 +7736,13 @@
       "variable_selector_inputs": []
     },
     "1773626252914": {
+      "additional_inputs": [
+        {
+          "location": "end.outputs.text",
+          "output_variable": "text",
+          "producer_node": "17736259649330"
+        }
+      ],
       "branches": [],
       "code_inputs": [],
       "declared_outputs": [],
@@ -7699,6 +7757,13 @@
       "variable_selector_inputs": []
     },
     "1773626257779": {
+      "additional_inputs": [
+        {
+          "location": "end.outputs.text",
+          "output_variable": "text",
+          "producer_node": "17736259651180"
+        }
+      ],
       "branches": [],
       "code_inputs": [],
       "declared_outputs": [],
@@ -7713,6 +7778,13 @@
       "variable_selector_inputs": []
     },
     "1773626266669": {
+      "additional_inputs": [
+        {
+          "location": "end.outputs.text",
+          "output_variable": "text",
+          "producer_node": "17736259711820"
+        }
+      ],
       "branches": [],
       "code_inputs": [],
       "declared_outputs": [],
@@ -7727,6 +7799,7 @@
       "variable_selector_inputs": []
     },
     "1773631151001": {
+      "additional_inputs": [],
       "branches": [],
       "code_inputs": [
         {
@@ -7885,6 +7958,7 @@
       "variable_selector_inputs": []
     },
     "1773631152001": {
+      "additional_inputs": [],
       "branches": [],
       "code_inputs": [
         {
@@ -7929,6 +8003,7 @@
       "variable_selector_inputs": []
     },
     "1773631153001": {
+      "additional_inputs": [],
       "branches": [],
       "code_inputs": [
         {
@@ -7992,6 +8067,7 @@
       "variable_selector_inputs": []
     },
     "17736311579330": {
+      "additional_inputs": [],
       "branches": [],
       "code_inputs": [
         {
@@ -8400,6 +8476,7 @@
       "variable_selector_inputs": []
     },
     "1773631522424": {
+      "additional_inputs": [],
       "branches": [],
       "code_inputs": [],
       "declared_outputs": [],
@@ -8722,6 +8799,7 @@
       "variable_selector_inputs": []
     },
     "17736315304310": {
+      "additional_inputs": [],
       "branches": [],
       "code_inputs": [],
       "declared_outputs": [],
@@ -9044,6 +9122,7 @@
       "variable_selector_inputs": []
     },
     "17736315326140": {
+      "additional_inputs": [],
       "branches": [],
       "code_inputs": [],
       "declared_outputs": [],
@@ -9366,6 +9445,7 @@
       "variable_selector_inputs": []
     },
     "17736315368000": {
+      "additional_inputs": [],
       "branches": [],
       "code_inputs": [],
       "declared_outputs": [],
@@ -9688,6 +9768,13 @@
       "variable_selector_inputs": []
     },
     "1773631616057": {
+      "additional_inputs": [
+        {
+          "location": "end.outputs.text",
+          "output_variable": "text",
+          "producer_node": "17736315368000"
+        }
+      ],
       "branches": [],
       "code_inputs": [],
       "declared_outputs": [],
@@ -9702,6 +9789,13 @@
       "variable_selector_inputs": []
     },
     "1773631621231": {
+      "additional_inputs": [
+        {
+          "location": "end.outputs.text",
+          "output_variable": "text",
+          "producer_node": "17736315304310"
+        }
+      ],
       "branches": [],
       "code_inputs": [],
       "declared_outputs": [],
@@ -9716,6 +9810,13 @@
       "variable_selector_inputs": []
     },
     "1773631624701": {
+      "additional_inputs": [
+        {
+          "location": "end.outputs.text",
+          "output_variable": "text",
+          "producer_node": "17736315326140"
+        }
+      ],
       "branches": [],
       "code_inputs": [],
       "declared_outputs": [],
@@ -9730,6 +9831,13 @@
       "variable_selector_inputs": []
     },
     "1773632028617": {
+      "additional_inputs": [
+        {
+          "location": "end.outputs.text",
+          "output_variable": "text",
+          "producer_node": "1773631522424"
+        }
+      ],
       "branches": [],
       "code_inputs": [],
       "declared_outputs": [],

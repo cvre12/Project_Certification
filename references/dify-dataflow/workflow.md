@@ -35,6 +35,7 @@ Edges: 46
 - `1766373533955` — 参数提取器 2 (`parameter-extractor`)
   - upstream: 1766373136953
   - downstream: 1763025017591, 1763098408846, 1763520306068
+  - additional input `query`: `1766373136953.text`
 - `1766481043855` — 提炼 (`llm`)
   - upstream: 1763025017591
   - downstream: 1766111897745
@@ -90,21 +91,27 @@ Edges: 46
 - `1773626234361` — 输出 9 (`end`)
   - upstream: 1773625948669
   - downstream: none
+  - additional input `end.outputs.text`: `1773625948669.text`
 - `1773626243919` — 输出 10 (`end`)
   - upstream: 17736259642600
   - downstream: none
+  - additional input `end.outputs.text`: `17736259642600.text`
 - `1773626247521` — 输出 11 (`end`)
   - upstream: 17736259646320
   - downstream: none
+  - additional input `end.outputs.text`: `17736259646320.text`
 - `1773626252914` — 输出 12 (`end`)
   - upstream: 17736259649330
   - downstream: none
+  - additional input `end.outputs.text`: `17736259649330.text`
 - `1773626257779` — 输出 13 (`end`)
   - upstream: 17736259651180
   - downstream: none
+  - additional input `end.outputs.text`: `17736259651180.text`
 - `1773626266669` — 输出 14 (`end`)
   - upstream: 17736259711820
   - downstream: none
+  - additional input `end.outputs.text`: `17736259711820.text`
 - `1773631151001` — 样式注册表 (`code`)
   - upstream: 1766208802413, 1766208886850, 1770180067687
   - downstream: 1773631152001
@@ -132,15 +139,19 @@ Edges: 46
 - `1773631616057` — 输出 7 (`end`)
   - upstream: 17736315368000
   - downstream: none
+  - additional input `end.outputs.text`: `17736315368000.text`
 - `1773631621231` — 输出 8 (`end`)
   - upstream: 17736315304310
   - downstream: none
+  - additional input `end.outputs.text`: `17736315304310.text`
 - `1773631624701` — 输出 9 (`end`)
   - upstream: 17736315326140
   - downstream: none
+  - additional input `end.outputs.text`: `17736315326140.text`
 - `1773632028617` — 输出 10 (`end`)
   - upstream: 1773631522424
   - downstream: none
+  - additional input `end.outputs.text`: `1773631522424.text`
 
 ## Edges
 

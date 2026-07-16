@@ -59,9 +59,9 @@
   "dataflow_artifact": "dify-dataflow/manifest.json",
   "dataflow_edge_count": 46,
   "dataflow_node_count": 42,
-  "dataflow_sha256": "5eef35c6cbcf912474568cdf75fc606b209ba46d29851d751d7263e8399439d4",
+  "dataflow_sha256": "f22ca4f1f6f8340e65d0f8e8a2988a74ea6a176f4ee3a937e6b40a2576c2fc21",
   "dataflow_workflow": "dify-dataflow/workflow.md",
-  "dataflow_workflow_sha256": "21d725fe0570d17225d8125a3f2d1fab624dc1b74ab68a17662c6b6ac89f6b91",
+  "dataflow_workflow_sha256": "289b9002bdc146eeccf93fd2df80a75c57ab4e8fedf4b9b84857c8cc9cba1d08",
   "llm_node_count": 19,
   "prompt_nodes": {
     "1763098408846": {

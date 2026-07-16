@@ -55,6 +55,7 @@ class DataFlowNode(BaseModel):
     variable_selector_inputs: tuple[InputReference, ...]
     prompt_references: tuple[InputReference, ...]
     code_inputs: tuple[InputReference, ...]
+    additional_inputs: tuple[InputReference, ...]
     declared_outputs: tuple[DeclaredOutput, ...]
     branches: tuple[BranchRecord, ...]
 
@@ -365,6 +366,7 @@ def _build_dataflow(
             variable_selector_inputs=variable_inputs,
             prompt_references=prompt_references,
             code_inputs=code_inputs,
+            additional_inputs=additional_inputs,
             declared_outputs=declared_outputs,
             branches=tuple(branches),
         )
@@ -468,6 +470,12 @@ def _readable_dataflow_workflow(dataflow: DataFlowManifest) -> str:
         for branch in node.branches:
             targets = ", ".join(branch.target_node_ids) or "none"
             lines.append(f"  - branch `{branch.source_handle}` -> {targets}")
+        for input_reference in node.additional_inputs:
+            lines.append(
+                f"  - additional input `{input_reference.location}`: "
+                f"`{input_reference.producer_node}."
+                f"{input_reference.output_variable}`"
+            )
 
     lines.extend(["", "## Edges", ""])
     for edge in dataflow.edges:
