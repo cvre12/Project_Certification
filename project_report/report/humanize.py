@@ -25,6 +25,7 @@ from project_report.report.validate import (
     ReportValidationContext,
     collect_visible_text,
     contains_source_attribution,
+    is_numeric_quantity_sign,
     quantitative_tokens,
     validate_section,
 )
@@ -60,7 +61,6 @@ _HUMANIZER_STYLE_FILLERS = frozenset(
         "notably",
     }
 )
-_ORDINARY_STRUCTURAL_PUNCTUATION = frozenset(",;:!?()[]{}.")
 _QUOTE_OPEN_TO_CLOSE = {
     "“": "”",
     "‘": "’",
@@ -68,6 +68,10 @@ _QUOTE_OPEN_TO_CLOSE = {
     "‹": "›",
     "„": "‟",
     "‚": "‛",
+    "「": "」",
+    "『": "』",
+    "〈": "〉",
+    "《": "》",
 }
 _SYMMETRIC_QUOTES = frozenset({"\"", "'", "`", "＂", "＇"})
 _SUPPORTED_QUOTES = frozenset(
@@ -557,8 +561,8 @@ def _punctuation_signature(
     for index, token in enumerate(tokens):
         if token.lexical or token.kind not in {
             "possessive",
-            "punctuation",
             "quote",
+            "structural",
         }:
             continue
         lexical_position = sum(1 for previous in tokens[:index] if previous.lexical)
@@ -598,6 +602,7 @@ def _tokens_without_fillers_and_attached_commas(
 
 def _surface_tokens(text: str) -> tuple[_SurfaceToken, ...]:
     tokens: list[_SurfaceToken] = []
+    quote_stack: list[str] = []
     index = 0
     while index < len(text):
         character = text[index]
@@ -632,10 +637,13 @@ def _surface_tokens(text: str) -> tuple[_SurfaceToken, ...]:
                 )
             )
             continue
-        if character in {"'", "’"} and _is_plural_possessive_marker(
-            text,
-            index,
-            tokens,
+        if (
+            character in {"'", "’"}
+            and not _has_compatible_single_quote_opening(
+                quote_stack,
+                character,
+            )
+            and _is_plural_possessive_marker(text, index)
         ):
             tokens.append(
                 _SurfaceToken(
@@ -690,16 +698,18 @@ def _surface_tokens(text: str) -> tuple[_SurfaceToken, ...]:
                     kind=quote_kind,
                 )
             )
+            if quote_kind == "quote":
+                _advance_quote_stack(quote_stack, character)
             index += 1
             continue
-        if character in _ORDINARY_STRUCTURAL_PUNCTUATION:
+        if unicodedata.category(character)[:1] in {"P", "S"}:
             tokens.append(
                 _SurfaceToken(
                     value=character,
                     start=index,
                     end=index + 1,
                     lexical=False,
-                    kind="punctuation",
+                    kind="structural",
                 )
             )
         index += 1
@@ -719,27 +729,40 @@ def _consume_surface_word(text: str, index: int) -> int:
 def _is_plural_possessive_marker(
     text: str,
     index: int,
-    tokens: list[_SurfaceToken],
 ) -> bool:
     if index == 0 or not _is_surface_word_character(text[index - 1]):
-        return False
-    if index + 1 < len(text) and _is_surface_word_character(text[index + 1]):
         return False
     word_start = index - 1
     while word_start > 0 and _is_surface_word_character(text[word_start - 1]):
         word_start -= 1
     if not text[word_start:index].casefold().endswith("s"):
         return False
-    if (
-        len(tokens) >= 2
-        and tokens[-1].lexical
-        and tokens[-1].end == index
-        and tokens[-2].kind == "quote"
-        and tokens[-2].end == tokens[-1].start
-        and _quote_can_close(tokens[-2].value, text[index])
-    ):
-        return False
-    return True
+    next_index = index + 1
+    while next_index < len(text) and text[next_index].isspace():
+        next_index += 1
+    return next_index < len(text) and _is_surface_word_character(text[next_index])
+
+
+def _has_compatible_single_quote_opening(
+    quote_stack: list[str],
+    closing: str,
+) -> bool:
+    return bool(quote_stack) and _quote_can_close(quote_stack[-1], closing)
+
+
+def _advance_quote_stack(quote_stack: list[str], value: str) -> None:
+    if value in _QUOTE_OPEN_TO_CLOSE:
+        quote_stack.append(value)
+        return
+    if value in _QUOTE_OPEN_TO_CLOSE.values():
+        if quote_stack and _quote_can_close(quote_stack[-1], value):
+            quote_stack.pop()
+        return
+    if value in _SYMMETRIC_QUOTES:
+        if quote_stack and quote_stack[-1] == value:
+            quote_stack.pop()
+        else:
+            quote_stack.append(value)
 
 
 def _quote_surface_kind(character: str) -> str | None:
@@ -844,11 +867,7 @@ def _is_word_internal_hyphen(text: str, index: int) -> bool:
 
 
 def _is_numeric_hyphen_sign(text: str, index: int) -> bool:
-    return (
-        index + 1 < len(text)
-        and text[index + 1].isdecimal()
-        and (index == 0 or not _is_surface_word_character(text[index - 1]))
-    )
+    return is_numeric_quantity_sign(text, index)
 
 
 def _fact_signature(text: str) -> tuple[str, ...]:

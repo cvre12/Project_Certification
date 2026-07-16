@@ -961,6 +961,263 @@ def test_humanizer_fails_closed_on_unknown_quote_like_surface_before_or_after_mo
 
 
 @pytest.mark.parametrize(
+    ("opening", "closing"),
+    (
+        ("「", "」"),
+        ("『", "』"),
+        ("〈", "〉"),
+        ("《", "》"),
+    ),
+)
+def test_humanizer_freezes_cjk_quote_pairs_as_raw_structural_events(
+    opening: str,
+    closing: str,
+    conclusion_schema: dict[str, object],
+    report_validation_context: ReportValidationContext,
+    entity_recognizer: EntityRecognizer,
+) -> None:
+    plain = "The controller validates the system."
+    quoted = f"{opening}{plain}{closing}"
+    section = ConclusionSection(
+        section_title="Conclusion",
+        paragraphs=(plain,),
+        numbered_items=(),
+        used_fact_ids=(),
+    )
+
+    with pytest.raises(SectionHumanizationError, match="PUNCTUATION_CHANGED"):
+        _humanize(
+            section,
+            conclusion_schema,
+            report_validation_context,
+            entity_recognizer,
+            RecordingModelClient(response=_response(quoted)),
+            word_target=5,
+        )
+
+
+@pytest.mark.parametrize(
+    "quoted",
+    (
+        "「The controller validates the system.」",
+        "『The controller validates the system.』",
+        "〈The controller validates the system.〉",
+        "《The controller validates the system.》",
+    ),
+)
+def test_humanizer_accepts_unchanged_balanced_cjk_quote_pairs(
+    quoted: str,
+    conclusion_schema: dict[str, object],
+    report_validation_context: ReportValidationContext,
+    entity_recognizer: EntityRecognizer,
+) -> None:
+    section = ConclusionSection(
+        section_title="Conclusion",
+        paragraphs=(quoted,),
+        numbered_items=(),
+        used_fact_ids=(),
+    )
+
+    assert _humanize(
+        section,
+        conclusion_schema,
+        report_validation_context,
+        entity_recognizer,
+        RecordingModelClient(response=_response(quoted)),
+        word_target=5,
+    ) == section
+
+
+def test_humanizer_rejects_deleting_cjk_scare_quotes(
+    conclusion_schema: dict[str, object],
+    report_validation_context: ReportValidationContext,
+    entity_recognizer: EntityRecognizer,
+) -> None:
+    plain = "The controller validates the system."
+    quoted = f"「{plain}」"
+    section = ConclusionSection(
+        section_title="Conclusion",
+        paragraphs=(quoted,),
+        numbered_items=(),
+        used_fact_ids=(),
+    )
+
+    with pytest.raises(SectionHumanizationError, match="PUNCTUATION_CHANGED"):
+        _humanize(
+            section,
+            conclusion_schema,
+            report_validation_context,
+            entity_recognizer,
+            RecordingModelClient(response=_response(plain)),
+            word_target=5,
+        )
+
+
+def test_humanizer_accepts_nested_balanced_cjk_quote_pairs(
+    conclusion_schema: dict[str, object],
+    report_validation_context: ReportValidationContext,
+    entity_recognizer: EntityRecognizer,
+) -> None:
+    paragraph = "「The 『controller』 validates the system.」"
+    section = ConclusionSection(
+        section_title="Conclusion",
+        paragraphs=(paragraph,),
+        numbered_items=(),
+        used_fact_ids=(),
+    )
+
+    assert _humanize(
+        section,
+        conclusion_schema,
+        report_validation_context,
+        entity_recognizer,
+        RecordingModelClient(response=_response(paragraph)),
+        word_target=5,
+    ) == section
+
+
+def test_humanizer_rejects_unbalanced_cjk_quote_before_model(
+    conclusion_schema: dict[str, object],
+    report_validation_context: ReportValidationContext,
+    entity_recognizer: EntityRecognizer,
+) -> None:
+    paragraph = "「The controller validates the system."
+    section = ConclusionSection(
+        section_title="Conclusion",
+        paragraphs=(paragraph,),
+        numbered_items=(),
+        used_fact_ids=(),
+    )
+    client = RecordingModelClient(response=_response(paragraph))
+
+    with pytest.raises(SectionHumanizationError, match="PUNCTUATION_CHANGED"):
+        _humanize(
+            section,
+            conclusion_schema,
+            report_validation_context,
+            entity_recognizer,
+            client,
+            word_target=5,
+        )
+    assert client.prompts == []
+
+
+def test_humanizer_rejects_mismatched_nested_cjk_quote_before_model(
+    conclusion_schema: dict[str, object],
+    report_validation_context: ReportValidationContext,
+    entity_recognizer: EntityRecognizer,
+) -> None:
+    paragraph = "「The controller validates the system.』"
+    section = ConclusionSection(
+        section_title="Conclusion",
+        paragraphs=(paragraph,),
+        numbered_items=(),
+        used_fact_ids=(),
+    )
+    client = RecordingModelClient(response=_response(paragraph))
+
+    with pytest.raises(SectionHumanizationError, match="PUNCTUATION_CHANGED"):
+        _humanize(
+            section,
+            conclusion_schema,
+            report_validation_context,
+            entity_recognizer,
+            client,
+            word_target=5,
+        )
+    assert client.prompts == []
+
+
+@pytest.mark.parametrize(
+    ("original_surface", "replacement_surface"),
+    (
+        ("§", "※"),
+        ("∑", "√"),
+        ("⟦", "⟨"),
+    ),
+)
+def test_humanizer_freezes_every_unknown_punctuation_or_symbol_surface(
+    original_surface: str,
+    replacement_surface: str,
+    conclusion_schema: dict[str, object],
+    report_validation_context: ReportValidationContext,
+    entity_recognizer: EntityRecognizer,
+) -> None:
+    original = f"The controller {original_surface} validates the system."
+    rewritten = f"The controller {replacement_surface} validates the system."
+    section = ConclusionSection(
+        section_title="Conclusion",
+        paragraphs=(original,),
+        numbered_items=(),
+        used_fact_ids=(),
+    )
+
+    with pytest.raises(SectionHumanizationError, match="PUNCTUATION_CHANGED"):
+        _humanize(
+            section,
+            conclusion_schema,
+            report_validation_context,
+            entity_recognizer,
+            RecordingModelClient(response=_response(rewritten)),
+            word_target=5,
+        )
+
+
+@pytest.mark.parametrize("unknown_surface", ("※", "∑", "⟦"))
+@pytest.mark.parametrize("as_original", (True, False))
+def test_humanizer_rejects_unknown_structural_surface_addition_or_deletion(
+    unknown_surface: str,
+    as_original: bool,
+    conclusion_schema: dict[str, object],
+    report_validation_context: ReportValidationContext,
+    entity_recognizer: EntityRecognizer,
+) -> None:
+    plain = "The controller validates the system."
+    marked = f"The controller {unknown_surface} validates the system."
+    section = ConclusionSection(
+        section_title="Conclusion",
+        paragraphs=((marked if as_original else plain),),
+        numbered_items=(),
+        used_fact_ids=(),
+    )
+
+    with pytest.raises(SectionHumanizationError, match="PUNCTUATION_CHANGED"):
+        _humanize(
+            section,
+            conclusion_schema,
+            report_validation_context,
+            entity_recognizer,
+            RecordingModelClient(
+                response=_response(plain if as_original else marked)
+            ),
+            word_target=5,
+        )
+
+
+def test_humanizer_allows_exact_unchanged_technical_symbol_surface(
+    conclusion_schema: dict[str, object],
+    report_validation_context: ReportValidationContext,
+    entity_recognizer: EntityRecognizer,
+) -> None:
+    paragraph = "The controller ∑ validates the system."
+    section = ConclusionSection(
+        section_title="Conclusion",
+        paragraphs=(paragraph,),
+        numbered_items=(),
+        used_fact_ids=(),
+    )
+
+    assert _humanize(
+        section,
+        conclusion_schema,
+        report_validation_context,
+        entity_recognizer,
+        RecordingModelClient(response=_response(paragraph)),
+        word_target=5,
+    ) == section
+
+
+@pytest.mark.parametrize(
     ("original", "rewritten"),
     (
         (
@@ -1034,6 +1291,7 @@ def test_humanizer_fails_closed_before_model_when_original_contains_dash(
         "The controller ― bounded ― validates the system.",
         "The controller--bounded validates the system.",
         "The controller---bounded validates the system.",
+        "The controller--+bounded validates the system.",
     ),
 )
 def test_humanizer_rejects_generalized_dash_surfaces(
@@ -1143,6 +1401,52 @@ def test_humanizer_allows_numeric_single_hyphen_sign_context(
         ),
         allowed_fact_ids=("fact-1",),
         allowed_quantitative_claims=("-12 units",),
+        word_target=4,
+    )
+
+    assert result == section
+
+
+@pytest.mark.parametrize(
+    ("quantity_surface", "canonical_quantity"),
+    (
+        ("-.5 V", "-0.5 v"),
+        ("-½ V", "-1/2 v"),
+    ),
+)
+def test_humanizer_allows_authorized_signed_fraction_quantity_grammar(
+    quantity_surface: str,
+    canonical_quantity: str,
+    conclusion_schema: dict[str, object],
+    entity_recognizer: EntityRecognizer,
+) -> None:
+    paragraph = f"The controller accepts {quantity_surface}."
+    fact = TechnicalFact(
+        fact_id="fact-1",
+        category="measurable_findings",
+        statement=paragraph,
+        source_pages=(1,),
+        confidence=0.9,
+        allowed_for_report=True,
+    )
+    context = _validation_context(_technical_facts(facts=(fact,)))
+    section = ConclusionSection(
+        section_title="Conclusion",
+        paragraphs=(paragraph,),
+        numbered_items=(),
+        used_fact_ids=("fact-1",),
+    )
+
+    result = _humanize(
+        section,
+        conclusion_schema,
+        context,
+        entity_recognizer,
+        RecordingModelClient(
+            response=_response(paragraph, used_fact_ids=["fact-1"])
+        ),
+        allowed_fact_ids=("fact-1",),
+        allowed_quantitative_claims=(canonical_quantity,),
         word_target=4,
     )
 
@@ -1269,6 +1573,41 @@ def test_humanizer_balances_quotes_around_plural_word_instead_of_treating_posses
     )
 
     assert result == section
+
+
+@pytest.mark.parametrize(
+    "paragraph",
+    (
+        "The 'validated controllers' remain bounded.",
+        "The ‘validated controllers’ remain bounded.",
+        "The controllers' outputs remain bounded.",
+        "The controllers’ outputs remain bounded.",
+        'The "controllers\' outputs" remain bounded.',
+        'The "\'validated controllers\' outputs" remain bounded.',
+        'The "‘validated controllers’ outputs" remain bounded.',
+    ),
+)
+def test_humanizer_uses_quote_stack_before_plural_possessive_disambiguation(
+    paragraph: str,
+    conclusion_schema: dict[str, object],
+    report_validation_context: ReportValidationContext,
+    entity_recognizer: EntityRecognizer,
+) -> None:
+    section = ConclusionSection(
+        section_title="Conclusion",
+        paragraphs=(paragraph,),
+        numbered_items=(),
+        used_fact_ids=(),
+    )
+
+    assert _humanize(
+        section,
+        conclusion_schema,
+        report_validation_context,
+        entity_recognizer,
+        RecordingModelClient(response=_response(paragraph)),
+        word_target=len(paragraph.replace('"', "").replace("'", "").split()),
+    ) == section
 
 
 def test_humanizer_rejects_unbalanced_original_quote_before_model(
@@ -1583,6 +1922,46 @@ def test_humanizer_preflight_rejects_auxiliary_source_attribution(
     ),
 )
 def test_humanizer_preflight_rejects_token_walked_source_attribution(
+    attribution: str,
+    conclusion_schema: dict[str, object],
+    report_validation_context: ReportValidationContext,
+    entity_recognizer: EntityRecognizer,
+) -> None:
+    section = ConclusionSection(
+        section_title="Conclusion",
+        paragraphs=(attribution,),
+        numbered_items=(),
+        used_fact_ids=(),
+    )
+    client = RecordingModelClient(response=_response(attribution))
+
+    with pytest.raises(
+        SectionHumanizationError, match="SOURCE_ATTRIBUTION_FORBIDDEN"
+    ):
+        _humanize(
+            section,
+            conclusion_schema,
+            report_validation_context,
+            entity_recognizer,
+            client,
+            word_target=len(attribution.removesuffix(".").split()),
+        )
+    assert client.prompts == []
+
+
+@pytest.mark.parametrize(
+    "attribution",
+    (
+        "The studies don't clearly demonstrate the method.",
+        "The studies don’t clearly demonstrate the method.",
+        "The study hasn't demonstrated the method.",
+        "The study hasn’t demonstrated the method.",
+        "The research cannot demonstrate the method.",
+        "The paper won't indicate the method.",
+        "The paper won’t indicate the method.",
+    ),
+)
+def test_humanizer_preflight_expands_audited_source_bridge_contractions(
     attribution: str,
     conclusion_schema: dict[str, object],
     report_validation_context: ReportValidationContext,

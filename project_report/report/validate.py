@@ -273,6 +273,9 @@ _VULGAR_FRACTIONS: Final[Mapping[str, str]] = {
     "⅝": "5/8",
     "⅞": "7/8",
 }
+_VULGAR_FRACTION_CHARACTERS: Final[frozenset[str]] = frozenset(
+    _VULGAR_FRACTIONS
+)
 _NUMERIC_QUANTITY_BODY: Final[str] = (
     r"[+\-−]?(?:"
     r"(?:\d+[ \t]+\d+/\d+)|(?:\d+[¼½¾⅐⅑⅒⅓⅔⅕⅖⅗⅘⅙⅚⅛⅜⅝⅞])|"
@@ -474,6 +477,26 @@ _SOURCE_REPORTING_VERBS: Final[frozenset[str]] = frozenset(
 _SOURCE_WALK_TOKEN_PATTERN: Final[re.Pattern[str]] = re.compile(
     r"[A-Za-z]+(?:['’][A-Za-z]+)?|[^\w\s]"
 )
+_SOURCE_BRIDGE_CONTRACTIONS: Final[Mapping[str, tuple[str, str]]] = {
+    "hasn't": ("has", "not"),
+    "haven't": ("have", "not"),
+    "hadn't": ("had", "not"),
+    "isn't": ("is", "not"),
+    "aren't": ("are", "not"),
+    "wasn't": ("was", "not"),
+    "weren't": ("were", "not"),
+    "doesn't": ("does", "not"),
+    "don't": ("do", "not"),
+    "didn't": ("did", "not"),
+    "can't": ("can", "not"),
+    "cannot": ("can", "not"),
+    "couldn't": ("could", "not"),
+    "won't": ("will", "not"),
+    "wouldn't": ("would", "not"),
+    "shouldn't": ("should", "not"),
+    "mustn't": ("must", "not"),
+    "mightn't": ("might", "not"),
+}
 _SOURCE_ARTIFACT_PATTERNS: Final[tuple[tuple[str, re.Pattern[str]], ...]] = (
     (
         "CITATION_FORBIDDEN",
@@ -610,10 +633,7 @@ def validate_visible_text(
 def contains_source_attribution(text: str) -> bool:
     """Return whether visible text contains deterministic source attribution."""
 
-    tokens = tuple(
-        match.group(0).casefold()
-        for match in _SOURCE_WALK_TOKEN_PATTERN.finditer(text)
-    )
+    tokens = _source_walk_tokens(text)
     for index, token in enumerate(tokens):
         if token == "according" and index + 1 < len(tokens) and tokens[index + 1] == "to":
             return True
@@ -630,6 +650,20 @@ def contains_source_attribution(text: str) -> bool:
         ):
             return True
     return False
+
+
+def _source_walk_tokens(text: str) -> tuple[str, ...]:
+    tokens: list[str] = []
+    for match in _SOURCE_WALK_TOKEN_PATTERN.finditer(text):
+        token = match.group(0).casefold()
+        contraction = _SOURCE_BRIDGE_CONTRACTIONS.get(
+            token.replace("’", "'")
+        )
+        if contraction is None:
+            tokens.append(token)
+        else:
+            tokens.extend(contraction)
+    return tuple(tokens)
 
 
 def _source_noun_end(tokens: tuple[str, ...], index: int) -> int | None:
@@ -1242,6 +1276,26 @@ def validate_personal_pronouns(text: str) -> tuple[str, ...]:
     """Return forbidden personal-pronoun tokens in source order."""
 
     return tuple(match.group(0) for match in _PERSONAL_PRONOUN_PATTERN.finditer(text))
+
+
+def is_numeric_quantity_sign(text: str, index: int) -> bool:
+    """Return whether ``text[index]`` signs a supported numeric quantity start."""
+
+    if not 0 <= index < len(text) or text[index] not in {"+", "-", "−"}:
+        return False
+    if index > 0 and (text[index - 1].isalnum() or text[index - 1] == "_"):
+        return False
+    unsigned_index = index + 1
+    if unsigned_index >= len(text):
+        return False
+    unsigned_start = text[unsigned_index]
+    if unsigned_start.isdecimal() or unsigned_start in _VULGAR_FRACTION_CHARACTERS:
+        return True
+    return (
+        unsigned_start == "."
+        and unsigned_index + 1 < len(text)
+        and text[unsigned_index + 1].isdecimal()
+    )
 
 
 def quantitative_tokens(text: str) -> tuple[str, ...]:

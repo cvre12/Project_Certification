@@ -1780,6 +1780,62 @@ def test_visible_text_rejects_token_walked_source_attribution(
     ).error_codes
 
 
+@pytest.mark.parametrize(
+    "artifact_text",
+    (
+        "The studies don't clearly demonstrate the method.",
+        "The studies don’t clearly demonstrate the method.",
+        "The study hasn't demonstrated the method.",
+        "The study hasn’t demonstrated the method.",
+        "The research cannot demonstrate the method.",
+        "The paper won't indicate the method.",
+        "The paper won’t indicate the method.",
+    ),
+)
+def test_visible_text_expands_audited_source_bridge_contractions(
+    artifact_text: str,
+) -> None:
+    assert "SOURCE_ATTRIBUTION_FORBIDDEN" in validate_visible_text(
+        artifact_text
+    ).error_codes
+
+
+@pytest.mark.parametrize("apostrophe", ("'", "’"))
+@pytest.mark.parametrize(
+    ("contraction", "reporting_verb"),
+    (
+        ("hasn't", "demonstrated"),
+        ("haven't", "demonstrated"),
+        ("hadn't", "demonstrated"),
+        ("isn't", "demonstrating"),
+        ("aren't", "demonstrating"),
+        ("wasn't", "evaluated"),
+        ("weren't", "evaluated"),
+        ("doesn't", "indicate"),
+        ("don't", "demonstrate"),
+        ("didn't", "demonstrate"),
+        ("can't", "demonstrate"),
+        ("couldn't", "demonstrate"),
+        ("won't", "indicate"),
+        ("wouldn't", "indicate"),
+        ("shouldn't", "indicate"),
+        ("mustn't", "indicate"),
+        ("mightn't", "indicate"),
+    ),
+)
+def test_visible_text_expands_every_audited_negative_bridge_contraction(
+    contraction: str,
+    reporting_verb: str,
+    apostrophe: str,
+) -> None:
+    surface = contraction.replace("'", apostrophe)
+    artifact_text = f"The study {surface} {reporting_verb} the method."
+
+    assert "SOURCE_ATTRIBUTION_FORBIDDEN" in validate_visible_text(
+        artifact_text
+    ).error_codes
+
+
 def test_report_rejects_prohibited_author_surname_only() -> None:
     report = _report().model_copy(
         update={
@@ -2018,6 +2074,20 @@ def test_quantitative_allowlist_accepts_the_exact_number_and_unit_phrase() -> No
     ),
 )
 def test_quantitative_tokens_preserve_complete_values_units_and_signs(
+    text: str,
+    expected_token: str,
+) -> None:
+    assert quantitative_tokens(text) == (expected_token,)
+
+
+@pytest.mark.parametrize(
+    ("text", "expected_token"),
+    (
+        ("The voltage is -.5 V.", "-0.5 v"),
+        ("The voltage is -½ V.", "-1/2 v"),
+    ),
+)
+def test_quantitative_tokens_accept_ascii_sign_before_supported_fraction_starts(
     text: str,
     expected_token: str,
 ) -> None:
