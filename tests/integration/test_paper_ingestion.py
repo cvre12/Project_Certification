@@ -211,6 +211,49 @@ def test_merge_removes_organizations_from_technical_terms() -> None:
     assert "Eastlake Research Institute" in facts.prohibited.organizations
 
 
+@pytest.mark.parametrize(
+    ("organization", "technical_term"),
+    (
+        (
+            "Eastlake Research Institute",
+            "\uff25\uff41\uff53\uff54\uff4c\uff41\uff4b\uff45 Research Institute",
+        ),
+        ("Caf\u00e9 Systems", "Cafe\u0301 Systems"),
+    ),
+)
+def test_merge_removes_nfkc_equivalent_organizations_from_technical_terms(
+    organization: str,
+    technical_term: str,
+) -> None:
+    paper = sample_cleaned_paper()
+    chunks = chunk_cleaned_paper(paper, max_words=12, overlap_words=2)
+    first, second = sample_chunk_results(chunks)
+    first = first.model_copy(
+        update={
+            "technical_terms": (technical_term,),
+            "organizations": (organization,),
+            "prohibited": empty_prohibited(organizations=(organization,)),
+        }
+    )
+    second = second.model_copy(
+        update={
+            "technical_terms": (),
+            "organizations": (),
+            "prohibited": empty_prohibited(),
+        }
+    )
+
+    facts, _ = merge_chunk_facts(
+        paper,
+        (first, second),
+        max_words=12,
+        overlap_words=2,
+    )
+
+    assert facts.technical_terms == ()
+    assert facts.prohibited.organizations == (organization,)
+
+
 def test_merge_rejects_duplicate_chunk_ids() -> None:
     paper = sample_cleaned_paper()
     chunks = chunk_cleaned_paper(paper, max_words=12, overlap_words=2)

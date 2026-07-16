@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import unicodedata
 from collections.abc import Iterable, Sequence
 
 from project_report.paper.chunks import _parse_chunk_id, chunk_cleaned_paper
@@ -14,7 +15,7 @@ from project_report.paper.models import (
 
 
 def _normalized_text(value: str) -> str:
-    return " ".join(value.split()).casefold()
+    return " ".join(unicodedata.normalize("NFKC", value).split()).casefold()
 
 
 def _union_sorted(values: Iterable[str]) -> tuple[str, ...]:

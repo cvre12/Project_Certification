@@ -387,6 +387,50 @@ def test_frozen_authority_rejects_prohibited_organizations_in_visible_fields() -
     assert "PROHIBITED_SOURCE_CONTENT" in result.error_codes
 
 
+@pytest.mark.parametrize(
+    ("organization", "technical_term"),
+    (
+        (
+            "Eastlake Research Institute",
+            "\uff25\uff41\uff53\uff54\uff4c\uff41\uff4b\uff45 Research Institute",
+        ),
+        ("Caf\u00e9 Systems", "Cafe\u0301 Systems"),
+    ),
+)
+def test_frozen_authority_excludes_nfkc_equivalent_organization_terms(
+    organization: str,
+    technical_term: str,
+) -> None:
+    base = _context()
+    technical_facts = TechnicalFacts(
+        facts=(),
+        technical_terms=(technical_term,),
+        prohibited=ProhibitedPaperMetadata(
+            paper_title=None,
+            authors=(),
+            affiliations=(),
+            organizations=(organization,),
+            doi=None,
+            publication_details=(),
+            dates=(),
+            references_citations=(),
+            patents_ip_identifiers=(),
+            formulas_equations=(),
+            figure_table_content_captions=(),
+        ),
+    )
+
+    context = report_generate.validation_context_from_frozen_inputs(
+        request=base.request,
+        budget=base.word_budget,
+        strategies=base.strategies,
+        technical_facts=technical_facts,
+    )
+
+    assert context.allowed_technical_terms == ()
+    assert context.forbidden_source_fragments == (organization,)
+
+
 @pytest.fixture()
 def sample_table() -> StructuredTable:
     return StructuredTable(
