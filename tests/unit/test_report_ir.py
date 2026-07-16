@@ -427,6 +427,8 @@ def test_additional_organization_is_rejected() -> None:
         "Acme contributes the method.",
         "IBM Research publishes the result.",
         "The team forms a partnership with Google.",
+        "Google advises the team.",
+        "The system integrates Google Cloud.",
     ),
 )
 def test_visible_organization_rejects_bare_additional_entities(
@@ -607,6 +609,8 @@ def test_visible_organization_allows_exact_punctuation_possessive_and_acronym(
         "Apex Validation Laboratory, a bounded environment, isolates faults.",
         "Machine Learning supports automation.",
         "Linear Regression supports the method.",
+        "Artificial Intelligence supports automation.",
+        "Bayesian Optimization supports the method.",
     ),
 )
 def test_organization_detection_avoids_technical_suffix_false_positives(
@@ -687,16 +691,16 @@ def test_visible_text_allows_accented_person_names_in_english_prose() -> None:
 @pytest.mark.parametrize(
     "foreign_sentence",
     (
-        "Projet technique fiable.",
-        "Validación técnica robusta.",
-        "Technische Validierung funktioniert.",
         "Il progetto migliora validazione, affidabilità e sicurezza.",
         "O projeto melhora validação, confiabilidade e segurança.",
         "Het project verbetert validatie en vermindert fouten.",
         "Projekt poprawia walidację i zmniejsza liczbę błędów.",
+        "El sistema utiliza Machine Learning para mejorar the system.",
+        "Sistemul îmbunătățește validarea și reduce erorile.",
+        "Teknik sistem doğrulamayı geliştirir ve hataları azaltır.",
     ),
 )
-def test_visible_text_rejects_short_high_signal_foreign_sentences(
+def test_visible_text_rejects_long_or_mixed_foreign_sentences(
     foreign_sentence: str,
 ) -> None:
     assert "NON_ENGLISH_TEXT_FORBIDDEN" in validate_visible_text(
@@ -704,10 +708,86 @@ def test_visible_text_rejects_short_high_signal_foreign_sentences(
     ).error_codes
 
 
+@pytest.mark.parametrize(
+    "short_foreign_field",
+    (
+        "Résumé technique.",
+        "Validación robusta.",
+        "Projet technique fiable.",
+    ),
+)
+def test_visible_text_rejects_short_foreign_output_fields(
+    short_foreign_field: str,
+) -> None:
+    assert "NON_ENGLISH_TEXT_FORBIDDEN" in validate_visible_text(
+        short_foreign_field
+    ).error_codes
+
+
 def test_visible_text_allows_uppercase_technical_abbreviations() -> None:
     result = validate_visible_text("LA, CE, and EST validate signals.")
 
     assert "NON_ENGLISH_TEXT_FORBIDDEN" not in result.error_codes
+
+
+def test_report_language_validation_is_field_local() -> None:
+    report = _report().model_copy(
+        update={
+            "outcomes": _report().outcomes.model_copy(
+                update={
+                    "paragraphs": ("IBM Research publishes results.",),
+                }
+            )
+        }
+    )
+
+    assert "NON_ENGLISH_TEXT_FORBIDDEN" not in validate_report_ir(
+        report, context=_context()
+    ).error_codes
+
+
+def test_report_rejects_short_foreign_title_field() -> None:
+    report = _report().model_copy(
+        update={
+            "outcomes": _report().outcomes.model_copy(
+                update={"section_title": "Résumé technique"}
+            )
+        }
+    )
+
+    assert "NON_ENGLISH_TEXT_FORBIDDEN" in validate_report_ir(
+        report, context=_context()
+    ).error_codes
+
+
+def test_report_language_allows_frozen_original_name_and_organization() -> None:
+    organization = "Société Générale"
+    member = _team(organization).members[0].model_copy(
+        update={"full_name": "José García"}
+    )
+    report = _report(organization).model_copy(
+        update={
+            "team": _team(organization).model_copy(update={"members": (member,)}),
+            "executive_summary": _report(organization).executive_summary.model_copy(
+                update={
+                    "paragraphs": (
+                        "Société Générale supports validation for José García.",
+                    )
+                }
+            ),
+        }
+    )
+    context = _context(organization).model_copy(
+        update={
+            "request": _context(organization).request.model_copy(
+                update={"name": "José García"}
+            )
+        }
+    )
+
+    assert "NON_ENGLISH_TEXT_FORBIDDEN" not in validate_report_ir(
+        report, context=context
+    ).error_codes
 
 
 def test_visible_text_allows_english_die_casting_terminology() -> None:
@@ -726,6 +806,8 @@ def test_visible_text_allows_english_die_casting_terminology() -> None:
         "The spring mechanism absorbs transient movement.",
         "The controller uses a second channel.",
         "The signal propagates past the filter.",
+        "Free will supports autonomous choice.",
+        "The legal will governs distribution.",
     ),
 )
 def test_date_detection_avoids_common_technical_false_positives(
@@ -800,6 +882,10 @@ def test_no_time_policy_rejects_relative_chronological_and_duration_language(
         "The planned review remains bounded.",
         "The result was reviewed recently.",
         "The design supports short-term monitoring.",
+        "The review occurs every other week.",
+        "The review occurs on alternate weeks.",
+        "The review occurs fortnightly.",
+        "The review occurs biannually.",
     ),
 )
 def test_no_time_policy_rejects_additional_temporal_bypasses(
@@ -982,6 +1068,47 @@ def test_author_surname_detection_requires_citation_context(
     ).error_codes
 
 
+@pytest.mark.parametrize(
+    "author_reference",
+    (
+        "Green explains the method.",
+        "Green observes the boundary.",
+        "Green notes the result.",
+        "Green suggests the method.",
+        "Green presents the evidence.",
+        "Green shows the relationship.",
+    ),
+)
+def test_author_surname_detection_uses_attribution_structure(
+    author_reference: str,
+) -> None:
+    report = _report().model_copy(
+        update={
+            "conclusion": _report().conclusion.model_copy(
+                update={"paragraphs": (author_reference,)}
+            )
+        }
+    )
+    technical_facts = _technical_facts_with_prohibited().model_copy(
+        update={
+            "prohibited": _technical_facts_with_prohibited().prohibited.model_copy(
+                update={"authors": ("Ada Green",)}
+            )
+        }
+    )
+
+    assert "PROHIBITED_SOURCE_CONTENT" in validate_report_ir(
+        report,
+        context=_context().model_copy(update={"technical_facts": technical_facts}),
+    ).error_codes
+
+
+def test_visible_text_allows_abstract_technical_interface() -> None:
+    assert "PUBLICATION_METADATA_FORBIDDEN" not in validate_visible_text(
+        "The abstract interface isolates implementation details."
+    ).error_codes
+
+
 def test_quantitative_allowlist_uses_exact_number_tokens_not_substrings() -> None:
     report = _report().model_copy(
         update={
@@ -1097,6 +1224,66 @@ def test_word_quantity_tokens_preserve_meaning_and_avoid_lexical_compounds(
     expected_tokens: tuple[str, ...],
 ) -> None:
     assert quantitative_tokens(text) == expected_tokens
+
+
+@pytest.mark.parametrize(
+    ("text", "expected_tokens"),
+    (
+        ("The output doubled.", ("2x",)),
+        ("The output is doubling.", ("2x",)),
+        ("The system runs twice.", ("2x",)),
+        ("The gain is half percent.", ("0.5 percent",)),
+        ("The batch contains twelve and thirteen sensors.", ("12", "13 sensors")),
+        ("The batch contains one hundred and five sensors.", ("105 sensors",)),
+    ),
+)
+def test_word_quantity_tokens_cover_inflections_and_distinct_cardinals(
+    text: str,
+    expected_tokens: tuple[str, ...],
+) -> None:
+    assert quantitative_tokens(text) == expected_tokens
+
+
+def test_distinct_word_cardinals_do_not_inherit_combined_quantity_authorization() -> None:
+    report = _report().model_copy(
+        update={
+            "technical_solution": _report().technical_solution.model_copy(
+                update={
+                    "paragraphs": (
+                        "The batch contains twelve and thirteen sensors.",
+                    )
+                }
+            )
+        }
+    )
+    context = _context().model_copy(
+        update={"allowed_quantitative_claims": ("25 sensors",)}
+    )
+
+    assert "QUANTIFICATION_NOT_ALLOWED" in validate_report_ir(
+        report, context=context
+    ).error_codes
+
+
+def test_distinct_word_cardinals_accept_exact_canonical_authorization() -> None:
+    report = _report().model_copy(
+        update={
+            "technical_solution": _report().technical_solution.model_copy(
+                update={
+                    "paragraphs": (
+                        "The batch contains twelve and thirteen sensors.",
+                    )
+                }
+            )
+        }
+    )
+    context = _context().model_copy(
+        update={"allowed_quantitative_claims": ("12", "13 sensors")}
+    )
+
+    assert "QUANTIFICATION_NOT_ALLOWED" not in validate_report_ir(
+        report, context=context
+    ).error_codes
 
 
 @pytest.mark.parametrize("currency_quantity", ("$12", "€12"))

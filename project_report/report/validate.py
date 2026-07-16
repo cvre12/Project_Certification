@@ -174,7 +174,9 @@ _TIMELINE_PATTERN: Final[re.Pattern[str]] = re.compile(
     r"in\s+the\s+past|"
     r"(?:coming|following)\s+(?:days?|weeks?|months?|quarters?|years?)|"
     r"(?:every|each|per|twice\s+per)\s+(?:day|week|month|quarter|year)|"
-    r"will\s+[a-z]+|"
+    r"every\s+other\s+(?:day|week|month|quarter|year)|"
+    r"(?:on\s+)?alternate\s+(?:days?|weeks?|months?|quarters?|years?)|"
+    r"(?<!free\s)(?<!legal\s)will\s+[a-z]+|"
     r"(?:first|second|third|fourth|next|prior|previous|later|initial|final)"
     r"(?:\s+[a-z]+){0,3}\s+phase|"
     r"phase\s+(?:[A-Z]|\d+|one|two|three|four|next|prior|initial|final)|"
@@ -182,8 +184,8 @@ _TIMELINE_PATTERN: Final[re.Pattern[str]] = re.compile(
     r"(?:schedule|scheduled|scheduling|timeline|deadline|milestone)s?|"
     r"(?:then|chronologically|chronology|sequentially|sequential|in\s+sequence|"
     r"sequence\s+timing)|"
-    r"(?:hourly|daily|weekly|biweekly|monthly|bimonthly|quarterly|"
-    r"semiannually|annually|yearly))\b",
+    r"(?:hourly|daily|weekly|biweekly|fortnightly|monthly|bimonthly|quarterly|"
+    r"semiannually|biannually|annually|yearly))\b",
     re.IGNORECASE,
 )
 _DURATION_PATTERN: Final[re.Pattern[str]] = re.compile(
@@ -233,7 +235,7 @@ _NUMERIC_QUANTITY_BODY: Final[str] = (
 )
 _QUANTITY_UNIT_BODY: Final[str] = (
     r"(?:%|per[ \t]+cent|percent|"
-    r"[A-Za-zµμ°][A-Za-z0-9µμ°⁰¹²³⁴⁵⁶⁷⁸⁹⁻·/^*\-]*)"
+    r"(?!and\b)[A-Za-zµμ°][A-Za-z0-9µμ°⁰¹²³⁴⁵⁶⁷⁸⁹⁻·/^*\-]*)"
 )
 _CARDINAL_WORDS: Final[Mapping[str, int]] = {
     "zero": 0,
@@ -309,14 +311,23 @@ _ORDINAL_WORD_BODY: Final[str] = (
     r"eighteenth|nineteenth|twentieth|thirtieth|fortieth|fiftieth|sixtieth|"
     r"seventieth|eightieth|ninetieth|hundredth|thousandth|millionth)"
 )
+_CARDINAL_SCALE_BODY: Final[str] = r"(?:hundred|thousand|million)"
+_CARDINAL_SEQUENCE_BODY: Final[str] = (
+    rf"{_CARDINAL_WORD_BODY}(?:[ -]+{_CARDINAL_WORD_BODY})*"
+)
 _WORD_QUANTITY_BODY: Final[str] = (
-    rf"(?:a[ \t]+dozen|half[ \t]+a|"
-    rf"(?:{_CARDINAL_WORD_BODY}(?:[ -]+and)?[ -]+)*{_ORDINAL_WORD_BODY}|"
-    rf"{_CARDINAL_WORD_BODY}(?:(?:[ -]+and)?[ -]+{_CARDINAL_WORD_BODY})*)"
+    rf"(?:a[ \t]+dozen|half(?:[ \t]+a)?|"
+    rf"(?:{_CARDINAL_WORD_BODY}[ -]+)*{_CARDINAL_SCALE_BODY}"
+    rf"[ -]+and[ -]+(?:{_CARDINAL_WORD_BODY}[ -]+)*{_ORDINAL_WORD_BODY}|"
+    rf"(?:{_CARDINAL_WORD_BODY}[ -]+)*{_ORDINAL_WORD_BODY}|"
+    rf"(?:{_CARDINAL_WORD_BODY}[ -]+)*{_CARDINAL_SCALE_BODY}"
+    rf"[ -]+and[ -]+{_CARDINAL_SEQUENCE_BODY}|"
+    rf"{_CARDINAL_SEQUENCE_BODY})"
 )
 _QUANTITY_PATTERN: Final[re.Pattern[str]] = re.compile(
     rf"(?<![\w])(?:"
-    r"(?P<multiplier_word>doubles?|triples?)(?!-[A-Za-z])|"
+    r"(?P<multiplier_word>doubles?|doubled|doubling|twice|triples?)"
+    r"(?!-[A-Za-z])|"
     rf"(?P<word_number>{_WORD_QUANTITY_BODY})"
     rf"(?:(?P<word_separator>[ \t]*(?:to|[-–—])[ \t]*)"
     rf"(?P<second_word_number>{_WORD_QUANTITY_BODY}))?"
@@ -359,7 +370,9 @@ _SOURCE_ARTIFACT_PATTERNS: Final[tuple[tuple[str, re.Pattern[str]], ...]] = (
         "PUBLICATION_METADATA_FORBIDDEN",
         re.compile(
             r"\b(?:doi\s*:|journal of|proceedings of|isbn\s*:|conference|"
-            r"manuscript|preprint|thesis|dissertation|abstract|published\s+in|"
+            r"manuscript|preprint|thesis|dissertation|"
+            r"(?:the|this|an|paper)\s+abstract\s+[a-z]+(?:s|ed)\b|"
+            r"published\s+in|"
             r"volume\s+\d+\s*,?\s+issue\s+\d+|"
             r"vol\.?\s+\d+\s*,?\s+no\.?\s+\d+)\b",
             re.I,
@@ -395,25 +408,29 @@ _SOURCE_ARTIFACT_PATTERNS: Final[tuple[tuple[str, re.Pattern[str]], ...]] = (
 )
 
 
-def validate_visible_text(text: str) -> ValidationReport:
+def validate_visible_text(
+    text: str,
+    language_exemptions: Iterable[str] = (),
+) -> ValidationReport:
     """Validate English visible text against global non-negotiable boundaries."""
 
     issues: list[ValidationIssue] = []
-    if _CJK_PATTERN.search(text):
+    language_text = _remove_language_exemptions(text, language_exemptions)
+    if _CJK_PATTERN.search(language_text):
         issues.append(
             ValidationIssue(
                 code="CHINESE_FORBIDDEN",
                 message="Visible report text must be English only.",
             )
         )
-    if _contains_non_latin_script(text):
+    if _contains_non_latin_script(language_text):
         issues.append(
             ValidationIssue(
                 code="NON_ENGLISH_SCRIPT_FORBIDDEN",
                 message="Visible report text contains a non-Latin writing script.",
             )
         )
-    if _contains_non_english_latin_text(text):
+    if _contains_non_english_latin_text(language_text):
         issues.append(
             ValidationIssue(
                 code="NON_ENGLISH_TEXT_FORBIDDEN",
@@ -458,6 +475,7 @@ def validate_section(
     section: BaseSection,
     strategy: WritingStrategy,
     word_target: int,
+    language_exemptions: Iterable[str] = (),
 ) -> SectionValidationReport:
     """Validate one section without changing or resolving its frozen strategy."""
 
@@ -522,7 +540,10 @@ def validate_section(
             )
         )
 
-    for issue in validate_visible_text("\n".join(_iter_visible_values(section))).issues:
+    for issue in validate_visible_text(
+        "\n".join(_iter_visible_values(section)),
+        language_exemptions,
+    ).issues:
         issues.append(issue.model_copy(update={"section_id": section_id}))
 
     return SectionValidationReport(
@@ -543,6 +564,11 @@ def validate_report_ir(
 
     issues: list[ValidationIssue] = []
     expected_org = context.request.organization
+    language_exemptions = (
+        context.request.name,
+        expected_org,
+        *(member.full_name for member in report.team.members),
+    )
     organization_values = [report.team.organization]
     organization_values.extend(member.organization for member in report.team.members)
     if any(value != expected_org for value in organization_values):
@@ -583,16 +609,28 @@ def validate_report_ir(
         (report.outcomes, context.strategies.outcomes, context.word_budget.outcomes),
     )
     for section, strategy, target in section_inputs:
-        issues.extend(validate_section(section, strategy, target).issues)
+        issues.extend(
+            validate_section(
+                section,
+                strategy,
+                target,
+                language_exemptions,
+            ).issues
+        )
 
     issues.extend(
         _validate_unstrategized_section(
             report.executive_summary,
             context.word_budget.executive_summary,
+            language_exemptions,
         )
     )
     issues.extend(
-        _validate_unstrategized_section(report.conclusion, context.word_budget.conclusion)
+        _validate_unstrategized_section(
+            report.conclusion,
+            context.word_budget.conclusion,
+            language_exemptions,
+        )
     )
 
     team_count = count_team_words(report.team)
@@ -614,7 +652,7 @@ def validate_report_ir(
             )
         )
 
-    issues.extend(validate_visible_text(visible_text).issues)
+    issues.extend(validate_visible_text(visible_text, language_exemptions).issues)
     normalized_visible = _normalize_for_fragment_match(visible_text)
     for fragment in _prohibited_source_fragments(context):
         normalized_fragment = _normalize_for_fragment_match(fragment)
@@ -680,6 +718,7 @@ def word_target_bounds(word_target: int) -> tuple[int, int]:
 def _validate_unstrategized_section(
     section: BaseSection,
     target: int,
+    language_exemptions: Iterable[str] = (),
 ) -> tuple[ValidationIssue, ...]:
     section_id = _section_id(section)
     count = count_section_words(section)
@@ -689,7 +728,10 @@ def _validate_unstrategized_section(
         issues.append(_issue("WORD_COUNT_LOW", f"Section has {count} words; minimum is {lower}.", section_id))
     elif count > upper:
         issues.append(_issue("WORD_COUNT_HIGH", f"Section has {count} words; maximum is {upper}.", section_id))
-    for issue in validate_visible_text("\n".join(_iter_visible_values(section))).issues:
+    for issue in validate_visible_text(
+        "\n".join(_iter_visible_values(section)),
+        language_exemptions,
+    ).issues:
         issues.append(issue.model_copy(update={"section_id": section_id}))
     return _deduplicate_issues(issues)
 
@@ -767,20 +809,15 @@ def _contains_prohibited_author_reference(
     if context.technical_facts is None:
         return False
     authors = context.technical_facts.prohibited.authors
-    attribution_verbs = (
-        r"reports?|reported|describes?|described|finds?|found|"
-        r"concludes?|concluded|proposes?|proposed|demonstrates?|demonstrated|"
-        r"publishes?|published|argues?|argued|states?|stated|writes?|wrote"
-    )
     for author in authors:
         surname = _author_surname(author)
         if not surname:
             continue
         escaped = re.escape(surname)
         pattern = re.compile(
-            rf"\b(?:{escaped}(?:\s+et\s+al\.?)?\s+(?:{attribution_verbs})|"
+            rf"\b(?:{escaped}(?:\s+et\s+al\.?)?\s+[a-z]+(?:s|ed)\b|"
             rf"according\s+to\s+{escaped}\b|"
-            rf"(?:{attribution_verbs})\s+by\s+{escaped}\b)",
+            rf"[a-z]+ed\s+by\s+{escaped}\b)",
             re.IGNORECASE,
         )
         if pattern.search(text):
@@ -818,21 +855,74 @@ def _contains_non_latin_script(text: str) -> bool:
 
 
 def _contains_non_english_latin_text(text: str) -> bool:
-    normalized = unicodedata.normalize("NFKD", text)
+    return any(
+        _contains_non_english_latin_segment(segment)
+        for segment in text.splitlines()
+        if segment.strip()
+    )
+
+
+def _contains_non_english_latin_segment(text: str) -> bool:
+    latin_text = "".join(
+        character
+        if (
+            (
+                unicodedata.category(character).startswith("L")
+                and (
+                    "LATIN" in unicodedata.name(character, "")
+                    or unicodedata.name(character, "") == "MICRO SIGN"
+                )
+            )
+            or unicodedata.category(character).startswith("M")
+            or character.isascii()
+        )
+        else " "
+        for character in text
+    )
+    normalized = unicodedata.normalize("NFKD", latin_text)
     without_marks = "".join(
         character
         for character in normalized
         if not unicodedata.combining(character)
     )
     raw_tokens = tuple(_LATIN_WORD_PATTERN.findall(without_marks))
-    if len(raw_tokens) < 3:
+    if not raw_tokens:
         return False
-    tokens = tuple(token.casefold() for token in raw_tokens)
-    english_score = sum(token in _ENGLISH_LANGUAGE_MARKERS for token in tokens)
-    if english_score >= 3:
+    if re.fullmatch(r"[\sA-Z0-9._:/+\-]+", text):
         return False
-    language, confidence = _language_identifier().classify(text)
-    return language != "en" and confidence >= 0.85
+    if re.search(r"\bdie\s+casting\b", text, re.IGNORECASE):
+        return False
+    if _is_technical_english_segment(text):
+        return False
+    language, confidence = _language_identifier().classify(latin_text)
+    minimum_confidence = 0.50 if len(raw_tokens) <= 3 else 0.85
+    if language != "en" and confidence >= minimum_confidence:
+        return True
+    if len(raw_tokens) < 4:
+        return False
+    for index in range(len(raw_tokens) - 3):
+        window = " ".join(raw_tokens[index : index + 4])
+        window_language, window_confidence = _language_identifier().classify(window)
+        if window_language != "en" and window_confidence >= 0.95:
+            return True
+    return False
+
+
+def _is_technical_english_segment(text: str) -> bool:
+    match = re.match(
+        r"\s*((?:[A-Z][A-Za-z-]*\s+){1,3}[A-Z][A-Za-z-]*)\s+(.+)",
+        text,
+    )
+    if match is None:
+        return False
+    candidate = _organization_tokens(match.group(1))
+    if not _is_known_technical_entity(candidate):
+        return False
+    remainder_tokens = _LATIN_WORD_PATTERN.findall(match.group(2))
+    if len(remainder_tokens) <= 3:
+        return True
+    language, confidence = _language_identifier().classify(match.group(2))
+    return language == "en" and confidence >= 0.85
 
 
 @lru_cache(maxsize=1)
@@ -841,8 +931,21 @@ def _language_identifier() -> LanguageIdentifier:
         LANGID_MODEL,
         norm_probs=True,
     )
-    identifier.set_languages(("en", "fr", "es", "de", "it", "pt", "nl", "pl"))
     return identifier
+
+
+def _remove_language_exemptions(
+    text: str,
+    exemptions: Iterable[str],
+) -> str:
+    language_text = text
+    for exemption in sorted(
+        {item for item in exemptions if item},
+        key=len,
+        reverse=True,
+    ):
+        language_text = language_text.replace(exemption, " ")
+    return language_text
 
 
 def collect_visible_text(value: object) -> str:
@@ -933,7 +1036,7 @@ def _canonical_word_number(raw_number: str) -> str:
     )
     if normalized == "a dozen":
         return "12"
-    if normalized == "half a":
+    if normalized in {"half", "half a"}:
         return "0.5"
     tokens = [token for token in normalized.split() if token != "and"]
     ordinal = _ORDINAL_WORDS.get(tokens[-1])
@@ -1096,9 +1199,7 @@ def _visible_organization_changed(
 
     organization_action_pattern = re.compile(
         rf"\b(?P<entity>{capital_token}(?:[ \t]+{capital_token}){{0,3}})"
-        r"(?=(?:['’]s)?[ \t]+(?:applies?|collaborates?|contributes?|"
-        r"coordinates?|develops?|funds?|operates?|owns?|provides?|publishes?|"
-        r"sponsors?|supplies?|supports?|validates?)\b)"
+        r"(?=(?:['’]s)?[ \t]+[a-z]+(?:s|ed)\b)"
     )
     for match in organization_action_pattern.finditer(text):
         candidate = _organization_tokens(match.group("entity"))
@@ -1109,6 +1210,18 @@ def _visible_organization_changed(
         ):
             continue
         return True
+    organization_object_pattern = re.compile(
+        rf"\b[a-z]+(?:s|ed)[ \t]+"
+        rf"(?P<entity>{capital_token}(?:[ \t]+{capital_token}){{0,3}})\b"
+    )
+    for match in organization_object_pattern.finditer(text):
+        candidate = _organization_tokens(match.group("entity"))
+        if not _entity_candidate_allowed(
+            candidate,
+            allowed_entities,
+            technical_acronyms,
+        ):
+            return True
     relationship_pattern = re.compile(
         rf"\b(?:collaboration|partnership)\s+with\s+"
         rf"(?P<entity>{capital_token}(?:[ \t]+{capital_token}){{0,3}})\b"
@@ -1151,22 +1264,24 @@ def _entity_candidate_allowed(
     technical_acronyms: set[str],
 ) -> bool:
     normalized = tuple(token.casefold() for token in candidate)
-    without_article = (
-        normalized[1:]
-        if normalized[:1] in {("a",), ("an",), ("the",)}
-        else normalized
-    )
+    has_leading_article = normalized[:1] in {("a",), ("an",), ("the",)}
+    without_article = normalized[1:] if has_leading_article else normalized
+    if has_leading_article and not without_article:
+        return True
     if normalized in allowed_entities or without_article in allowed_entities:
         return True
     if len(candidate) == 1 and candidate[0] in technical_acronyms:
         return True
-    return _is_known_technical_entity(candidate)
+    technical_candidate = candidate[1:] if has_leading_article else candidate
+    return _is_known_technical_entity(technical_candidate)
 
 
 def _is_known_technical_entity(candidate: tuple[str, ...]) -> bool:
     if not candidate:
         return False
     technical_concepts = {
+        ("Artificial", "Intelligence"),
+        ("Bayesian", "Optimization"),
         ("Computer", "Vision"),
         ("Deep", "Learning"),
         ("Linear", "Regression"),

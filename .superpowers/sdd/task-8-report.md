@@ -283,6 +283,108 @@ The closure script verified exact properties/required equality for all five stat
 - A global pip check reports two pre-existing environment conflicts outside this project's dependencies: mcp-server-fetch requires an older httpx, and pyinstaller excludes the installed pefile version. Project tests, compilation, schema closure, and diff validation are unaffected.
 - No Task 9 work was introduced.
 
+## Authoritative final Task 8 decision and verification after `7879d3c`
+
+### Scope and supersession
+
+This section is the authoritative final record for Task 8 and supersedes every earlier statement that allowed a one-to-three-token foreign-language tolerance. Task 9 remained forbidden throughout this hardening pass: no style selection, Typst, layout, rendering, PDF generation, or orchestration behavior was added.
+
+The final language contract is strict English for every generated visible field and line. Foreign prose is rejected even when it is short, including the binding examples `Résumé technique.` and `Validación robusta.`. Language classification is field-local/line-local and never uses whole-report concatenation to let unrelated English prose dilute a foreign field or to let an organization name contaminate another field's classification.
+
+Only exact frozen original entities are exempted from language/script classification:
+
+- the exact user name and exact team-member full names;
+- the exact primary organization;
+- explicit model/code identifiers;
+- industry-standard acronyms;
+- mathematical and technical symbols.
+
+The exemption is language-only. The original visible text still passes through the authoritative no-time, source-artifact, organization, fact-ID, quantity, strategy, and word-budget checks. Non-Latin writing scripts remain strictly rejected unless the characters are inside an exact frozen original entity.
+
+### Final RED/GREEN root causes
+
+Every production behavior change in this final pass had a failing regression first and was rerun GREEN after one root-cause correction.
+
+1. Strict per-field English validation:
+   - RED: Italian, Portuguese, Dutch, Polish, Romanian, Turkish, mixed Spanish/English prose, and short fields such as `Résumé technique.`, `Validación robusta.`, and `Projet technique fiable.` escaped or were classified only after whole-report concatenation. Exact frozen names such as `José García` and organizations such as `Société Générale` also needed an explicit exemption boundary.
+   - GREEN: visible text is classified per field/line with the complete offline langid language model. Four-token windows detect mixed-language spans; short foreign fields use the strict short-field confidence boundary; exact frozen user/team/organization strings are removed only from the language view.
+   - Final-gate regression root cause: the Unicode word regex used by the Latin-language path also accepted non-Latin letters, and an initial filter retained ideographic punctuation while stripping Romanian diacritics. The corrected classifier view preserves Latin letters and diacritics plus ASCII syntax, replaces non-Latin letters and non-ASCII punctuation, and leaves CJK/non-Latin rejection to the dedicated script validators. This restored stable error-code deduplication without weakening strict rejection.
+   - Focused language result: 20 passed.
+2. Recurrence and grammatical `will` ambiguity:
+   - RED: `every other week`, `alternate weeks`, `fortnightly`, and `biannually` escaped; `Free will supports autonomous choice.` and `The legal will governs distribution.` were false positives.
+   - GREEN: the recurrence grammar covers the new variants, while the future-modal pattern excludes the bounded noun phrases `free will` and `legal will`. Existing future-modal violations remain rejected.
+   - Focused temporal result: 63 passed.
+3. Contextual author/source detection:
+   - RED: prohibited author `Ada Green` escaped in `Green explains/observes/notes/suggests/presents/shows ...`; the publication token `abstract` also rejected the ordinary technical sentence `The abstract interface isolates implementation details.`.
+   - GREEN: surname detection now requires attribution structure (`Surname` plus a verb-like predicate, `according to Surname`, passive `...ed by Surname`, or et-al context), rather than a finite attribution-verb list. Publication `abstract` requires publication-like predicate context.
+   - Focused source/author result: 27 passed.
+4. Organization grammar and authority:
+   - RED requirement cases: `Google advises the team.` and `The system integrates Google Cloud.` had to reject; `Artificial Intelligence supports automation.` and `Bayesian Optimization supports the method.` had to remain valid along with the established structural/team/technical controls.
+   - Initial RED regression: broad subject/object grammar produced 12 failures and 12 passes in the 24-case organization group.
+   - Root cause: the generic subject matcher interpreted the bare article in unchanged prose such as `The bounded architecture ...` as an organization because `bounded` ends in `ed`. Article-prefixed technical entities were also checked with the article still attached.
+   - GREEN: bare sentence articles are never organization candidates; article-prefixed technical entities are evaluated on their semantic tokens. The desired `Google` subject and `Google Cloud` object candidates remain rejected, exact frozen team/organization entities remain allowed, and generated titles/modules/headers still cannot authorize themselves.
+   - Focused organization result: 24 passed.
+5. Quantity inflections, fractions, and distinct cardinals:
+   - RED: `doubled`, `doubling`, `twice`, and `half percent` were not scanned; `twelve and thirteen sensors` collapsed into the unsupported synthetic value `25 sensors`; `one hundred and five sensors` had to remain one compound quantity. The new scanner/report group produced 7 failures and 1 pass before implementation.
+   - Root causes: the cardinal grammar permitted `and` between arbitrary simple cardinals, and after the grammar split the generic unit branch consumed `and` as a unit, producing `12 and`.
+   - GREEN: multiplier inflections canonicalize to `2x`; `half percent` canonicalizes to `0.5 percent`; `and` joins a number only when the prefix contains `hundred`, `thousand`, or `million`; and the reserved conjunction cannot be consumed as a generic unit. `twelve and thirteen sensors` yields the exact tokens `12` and `13 sensors`, while `one hundred and five sensors` yields `105 sensors`.
+   - Report-level authorization proves that a combined `25 sensors` frozen claim cannot authorize the two distinct quantities, while the two exact canonical tokens can.
+   - Focused quantity result: 8 passed.
+
+### Direct dependency decision and tradeoffs
+
+The project directly declares:
+
+    jsonschema>=4.25,<5
+    langid>=1.1.6,<2
+
+The final environment used `jsonschema 4.25.1` and `langid 1.1.6`.
+
+- `jsonschema` supplies Draft 2020-12 meta-schema and instance semantics for the project's documented fail-closed subset. The project prevalidator continues to reject unknown keywords, unresolved/non-local references, and unsupported vocabulary instead of silently accepting them.
+- `langid` is offline and deterministic for its pinned model/version range; it does not send report content to a network service. Statistical language identification remains inherently probabilistic for isolated ambiguous tokens, so exact frozen-entity exemptions and bounded technical-English controls are explicit and regression-covered rather than inferred from generated output.
+
+### Minor disposition
+
+- The prior short-author-surname homonym Minor remains fixed by contextual attribution structure rather than a global surname fragment ban.
+- The temporary one-to-three-token foreign-language tolerance is rejected and superseded by the strict-English rule in this section.
+- The final mixed-script duplicate-code issue was fixed rather than deferred: non-Latin scripts are rejected by their dedicated stable codes, and only the Latin view reaches the Latin-language classifier.
+- No style, Typst, rendering, layout, PDF, or Task 9 concern was accepted into Task 8 scope.
+
+### Final verification evidence
+
+Focused Task 8 command:
+
+    python -m pytest tests/unit/test_report_ir.py tests/integration/test_section_generation.py tests/integration/test_section_repair.py -q
+
+Result: 302 collected tests, exit code 0.
+
+Full repository command:
+
+    python -m pytest
+
+Result: 806 passed in 65.23 seconds.
+
+Static and diff commands:
+
+    python -m compileall -q project_report tests
+    git diff --check
+
+Both exited 0. Git reported only the repository's LF-to-CRLF working-copy notices; no whitespace errors were reported.
+
+The explicit dependency/schema/runtime closure check reported:
+
+    dependencies: jsonschema=4.25.1; langid=1.1.6
+    schema closure: 5 static/runtime pairs + project Draft-2020-12 subset payload + ReportIR/TeamComposition/TeamMember(role=None)
+
+It verified exact static `properties`/`required` equality with the five runtime section models, `additionalProperties: false`, a representative supported Draft-2020-12 payload through the authoritative validator, and closed `ReportIR`, `TeamComposition`, and nested `TeamMember` behavior with an optional role.
+
+### Final concerns
+
+- Offline language identification is statistical, but the binding short/long/mixed-language examples, per-field isolation, exact frozen-entity exemptions, non-Latin script handling, technical English controls, and stable error-code behavior are all regression-covered.
+- Organization extraction is a bounded deterministic entity policy rather than a general named-entity recognizer. The contract deliberately combines exact frozen authority, contextual subject/object/relationship structures, and explicit technical concepts.
+- The restricted targeted-repair API continues to fail closed for report-level errors whose frozen context is intentionally absent from the exact six-key payload.
+- No Task 9 work was introduced.
+
 ## Controller review hardening after `ed99214`
 
 ### Reopened status
@@ -543,3 +645,7 @@ Both exited 0. The explicit closure script reported:
 - The schema API intentionally accepts only the documented project subset. Unsupported but otherwise valid Draft vocabularies fail closed by design.
 - The global Python environment still has unrelated pip-check conflicts for mcp-server-fetch/httpx and pyinstaller/pefile; project tests, compilation, closure, and dependency imports pass.
 - No Task 9 work was introduced.
+
+## Final authoritative closure
+
+The detailed **Authoritative final Task 8 decision and verification after `7879d3c`** section above, together with this closure, supersedes every intervening historical count, conclusion, and temporary short-language tolerance in this report. The delivered final state is strict English per generated visible field/line with only exact frozen original entities/code/acronyms/symbols exempted; it passed the 302-test focused Task 8 suite, the 806-test repository suite, compileall, dependency/schema/runtime closure, and diff validation. No Task 9 work was introduced.
