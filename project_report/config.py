@@ -1,13 +1,17 @@
+from dataclasses import dataclass
 from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict
 
-
-class RuntimeConfig(BaseModel):
-    model_config = ConfigDict(arbitrary_types_allowed=True)
+@dataclass(frozen=True, slots=True)
+class RuntimeConfig:
     skill_root: Path
     source_dify_yaml: Path
     typst_executable: Path
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "skill_root", Path(self.skill_root))
+        object.__setattr__(self, "source_dify_yaml", Path(self.source_dify_yaml))
+        object.__setattr__(self, "typst_executable", Path(self.typst_executable))
 
     @property
     def runs_root(self) -> Path:
