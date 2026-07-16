@@ -26,16 +26,48 @@ def compose_prompt(
     return _compose_prompt(spec, variables, env)
 
 
+def compose_prompt_spec(
+    spec: PromptSpec,
+    variables: Mapping[str, object],
+    *,
+    response_schema: Mapping[str, Any] | None = None,
+    validate_variables: bool = True,
+) -> ComposedPrompt:
+    """Compose an injected registered spec while preserving the prompt contract.
+
+    Normal section generation keeps variable validation enabled. Targeted repair
+    disables it only because the failing content is expected to contain policy
+    violations; the repair layer separately enforces its exact six-key payload.
+    """
+
+    env = _build_environment()
+    return _compose_prompt(
+        spec,
+        variables,
+        env,
+        response_schema=response_schema,
+        validate_variables=validate_variables,
+    )
+
+
 def _compose_prompt(
     spec: PromptSpec,
     variables: Mapping[str, object],
     env: Environment,
+    *,
+    response_schema: Mapping[str, Any] | None = None,
+    validate_variables: bool = True,
 ) -> ComposedPrompt:
-    validate_prompt_variables(spec, variables)
-    response_schema = _load_response_schema(spec)
+    if validate_variables:
+        validate_prompt_variables(spec, variables)
+    loaded_schema = (
+        dict(response_schema)
+        if response_schema is not None
+        else _load_response_schema(spec)
+    )
     render_variables = dict(variables)
     render_variables["response_schema_json"] = json.dumps(
-        response_schema, ensure_ascii=False, indent=2
+        loaded_schema, ensure_ascii=False, indent=2
     )
 
     template_files = list(spec.common_policy_files)
@@ -47,7 +79,7 @@ def _compose_prompt(
     return ComposedPrompt(
         system="\n\n".join(blocks),
         user=json.dumps(variables, ensure_ascii=False),
-        response_schema=response_schema,
+        response_schema=loaded_schema,
     )
 
 

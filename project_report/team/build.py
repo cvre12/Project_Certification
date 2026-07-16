@@ -15,7 +15,7 @@ from project_report.names.similarity import (
 class TeamMember(BaseModel):
     """One member of the generated team composition."""
 
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
     full_name: str
     organization: str
@@ -26,7 +26,7 @@ class TeamMember(BaseModel):
 class TeamComposition(BaseModel):
     """Validated team structure for the report."""
 
-    model_config = ConfigDict(frozen=True)
+    model_config = ConfigDict(frozen=True, extra="forbid")
 
     organization: str
     role_required: bool

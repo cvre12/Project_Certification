@@ -10,3 +10,8 @@ Allowed technical facts:
 
 Team context:
 {{ team | tojson }}
+
+{% if goal_presentation_strategy is defined %}
+Frozen goal-presentation strategy:
+{{ goal_presentation_strategy | tojson }}
+{% endif %}

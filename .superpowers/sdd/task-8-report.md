@@ -1,0 +1,202 @@
+# Task 8 Report: Report IR, Section Generation, Validation, and Targeted Repair
+
+## Status
+
+DONE
+
+## Implementation summary
+
+- Added a frozen, extra-forbidding content-only `ReportIR` with typed executive-summary, background/goals, technical-solution, outcomes, conclusion, and semantic table models.
+- Reused the existing frozen `TeamComposition` and `TeamMember` models. Their configuration now rejects undeclared fields so `ReportIR` remains transitively schema-closed and cannot silently accept palette, layout, or other presentation controls through the team subtree.
+- Kept report content separate from Task 9+ rendering concerns. The IR contains no palette, font, typography, page layout, columns, margins, Typst source, HTML, CSS, or presentation code.
+- Replaced the five Task 6 response schemas with closed structured-section schemas matching the runtime section fields exactly, including closed nested table objects.
+- Extended the existing prompt composer with `compose_prompt_spec()` while preserving the frozen `ComposedPrompt` contract. Normal generation validates prompt variables and honors the injected prompt registry; targeted repair uses the same composition pipeline with a separate immutable repair registry.
+- Added `generate_section(section_id, context, prompt_registry, model_client)` for executive summary, background/goals, technical solution, outcomes, and conclusion. It normalizes Pydantic inputs, invokes a structured model client, enforces static schema-required fields and undeclared-field closure, and returns the exact typed section model.
+- Added dual-strategy background generation: a frozen `WritingStrategySelection` is split into the exact eight-field `background_goal` and `goal_presentation` mappings. Direct context fields are also validated as actual `WritingStrategy` objects before prompt/model invocation.
+- Added English word counting for contractions and hyphenated compounds, section bodies, the visible team table, and complete reports. Section headings, document titles, and provenance-only fact IDs are excluded from the allocated body count.
+- Enforced the prompt contract's exact inclusive five-percent word tolerance using `ceil(target * 0.95)` and `floor(target * 1.05)`.
+- Added deterministic validation reports and stable sorted/deduplicated error codes for table/numbering strategy violations, word-budget violations, organization changes, dates/timelines, Chinese text, prohibited source artifacts, invalid fact IDs, and unsupported quantitative tokens.
+- Enforced frozen table and numbering modes without resolving, rerandomizing, or changing the selected strategy. Numbering detection covers structured items plus common numbered/lettered forms at the start of any line.
+- Added exact organization locking through structural equality and conservative visible-text checks. Exact punctuation and possessives are accepted; short names such as `IBM Research` remain locked; strong explicit additions such as `Acme Corporation` are rejected; ordinary technical phrases such as `Control Systems`, `Validation Group`, and `Laboratory Systems` are not treated as organizations.
+- Added contextual date detection that catches years, numeric dates, temporal month use, quarters, durations, and phase/timeline forms while avoiding the tested `May controller`, `June valve`, `spring mechanism`, and technical `Q1` false positives.
+- Expanded Chinese detection across BMP ideographs, compatibility ideographs, ideographic zero, and supplementary CJK extension planes.
+- Bounded fact usage with frozen allowed fact IDs and exact normalized quantitative-token equality. A value such as `20 percent` is not authorized by an allowed `120 percent` claim.
+- Added targeted repair with exactly six model-visible inputs: failing section, supplied schema, allowed fact IDs, frozen strategy, word target, and validation errors. The model never receives unrelated frozen hashes or broader report state.
+- Repair returns a complete replacement of the same section type, enforces the supplied schema, rejects new fact IDs, validates the replacement against the frozen strategy and exact word target, prevents unresolved quantitative errors, rejects report-level errors that cannot be verified from the authorized repair inputs, and guards unrelated hashes across model invocation, response parsing, validation, and return.
+
+## TDD evidence
+
+### Initial RED command
+
+```text
+python -m pytest tests/unit/test_report_ir.py tests/integration/test_section_generation.py tests/integration/test_section_repair.py -v
+```
+
+### Initial RED result
+
+```text
+collected 0 items / 3 errors
+ERROR tests/unit/test_report_ir.py
+ERROR tests/integration/test_section_generation.py
+ERROR tests/integration/test_section_repair.py
+ModuleNotFoundError: No module named 'project_report.report'
+```
+
+The initial failure was expected and attributable to the absent Task 8 package, not a fixture or syntax error.
+
+### First GREEN result
+
+```text
+23 passed in 1.88s
+```
+
+### Audit/review regression cycles
+
+Additional tests were added before each correction and observed failing for:
+
+- exact static schema-required-field enforcement;
+- goal-presentation tables conflicting with background narrative strategy metadata;
+- visible organization variants with an otherwise exact team;
+- title-summary document-title preservation;
+- team/report word counting;
+- hidden numbering inside narrative text;
+- repair returning an unchanged date violation;
+- hash mutation during response parsing rather than model invocation;
+- quantitative substring authorization (`20 percent` versus `120 percent`);
+- sentence punctuation and possessive organization false positives;
+- short organization prefixes and explicit additional organizations;
+- transitive team schema closure;
+- supplementary-plane Chinese characters;
+- malformed directly supplied goal-presentation strategy data;
+- unresolved report-level repair errors and unverifiable repair codes;
+- technical organization-suffix false positives.
+
+Each regression was run RED before the corresponding production change, then rerun GREEN.
+
+### Final focused command
+
+```text
+python -m pytest tests/unit/test_report_ir.py tests/integration/test_section_generation.py tests/integration/test_section_repair.py -v
+```
+
+### Final focused result
+
+```text
+collected 51 items
+tests/unit/test_report_ir.py .................................           [ 64%]
+tests/integration/test_section_generation.py .........                   [ 82%]
+tests/integration/test_section_repair.py .........                       [100%]
+51 passed in 1.45s
+```
+
+## Full-suite and static verification
+
+### Final full suite
+
+```text
+python -m pytest
+555 passed in 70.49s
+```
+
+### Compilation
+
+```text
+python -m compileall -q project_report tests
+```
+
+Result: exit code 0 with no compilation errors.
+
+### Schema closure check
+
+An explicit Python check loaded all five static section schemas and verified that each schema's `properties` and `required` sets exactly equal its runtime model fields. It also verified `additionalProperties: false` for `ReportIR`, `TeamComposition`, and nested `TeamMember`.
+
+Result:
+
+```text
+schema closure: 5 section schemas + ReportIR + TeamComposition + TeamMember
+```
+
+### Diff validation
+
+```text
+git diff --check
+```
+
+Result: exit code 0 with no whitespace errors.
+
+## Independent review
+
+- The first review found one Critical and five Important latent contract issues, primarily incomplete replacement validation, numeric substring matching, organization false positives/negatives, dropped background strategy data, open reused team schemas, and a hash guard that ended before parsing.
+- Regression tests were added before fixes for every Critical and Important issue.
+- The second review found no Critical issues and three remaining Important bypasses: report-level repair errors, broad organization suffix matching, and an untyped direct goal-strategy path.
+- Regression tests were again added before fixes.
+- Final re-review result: **Approved**, with no remaining Critical or Important findings. The reviewer independently confirmed the final focused suite at 51 passed and directly probed the repaired organization, quantification, repair, and dual-strategy behaviors.
+
+## Self-review
+
+### Schema closure
+
+- Every new report model is frozen and forbids extra fields.
+- The five static response schemas are top-level closed; nested structured tables are also closed.
+- Required fields exactly match the runtime model field sets.
+- Reused `TeamComposition` and `TeamMember` now reject extras, closing the entire `ReportIR` tree rather than only the newly added nodes.
+- A schema response is checked for missing required and undeclared fields before Pydantic validation, so defaults cannot silently weaken the static model-output contract.
+
+### Error-code determinism
+
+- Validation issues use uppercase machine-readable codes.
+- Issues are deduplicated by `(code, section_id)` and sorted by that stable key.
+- `error_codes` is a sorted unique tuple, independent of traversal order or repeated occurrences.
+- Focused tests assert the exact `("CHINESE_FORBIDDEN", "DATE_FORBIDDEN")` ordering for duplicated violations.
+
+### Date and Chinese false-positive risks
+
+- Bare month words are not rejected universally. Month detection requires temporal context or a day/year, preventing common component/name false positives such as `May controller` and `June valve`.
+- Bare `Q1` is not treated as a quarter; an explicit quarter/year context is required.
+- `spring mechanism` is not treated as a season/timeline reference.
+- CJK detection is intentionally character-range based and does not reject Latin accents in names. It covers common and supplementary Chinese ideographs plus ideographic zero.
+- Remaining date-language ambiguity is handled conservatively: temporal prepositions such as `in June` are rejected because the global policy forbids month-only dates.
+
+### Exact word-target tolerance
+
+- The tolerance is exactly five percent, matching `assets/prompts/common/word-budget.md`.
+- Lower and upper bounds are inclusive integers computed with ceiling/floor, so target 100 accepts 95 through 105 and rejects 94/106.
+- All budgeted semantic body content is counted, including modules, goals, outcomes, numbered items, tables, and visible team rows.
+- Titles, headings, organization metadata, role-required flags, and fact IDs do not inflate the allocated body count.
+
+### Repair isolation
+
+- The JSON user payload is asserted to contain exactly six authorized keys.
+- The repair prompt is composed through the common composer and frozen `ComposedPrompt` contract, using an immutable versioned repair registry.
+- Unrelated hashes are snapshotted before prompt/model work and compared in a `finally` block spanning invocation, parsing, schema validation, Pydantic validation, fact checks, content validation, and return.
+- The replacement must be the same complete typed section, use only allowed fact IDs, preserve the supplied strategy externally, satisfy table/numbering and word-target constraints, and pass visible-text validation.
+- Quantification repair is verifiable without unauthorized fact statements by requiring removal of quantitative tokens when `QUANTIFICATION_NOT_ALLOWED` is supplied.
+- Report-level errors that cannot be verified from the restricted repair inputs, such as `ORGANIZATION_NAME_CHANGED`, are rejected before model invocation instead of being falsely reported as repaired.
+
+## Files changed
+
+- `project_report/report/__init__.py`
+- `project_report/report/models.py`
+- `project_report/report/generate.py`
+- `project_report/report/word_count.py`
+- `project_report/report/validate.py`
+- `project_report/report/repair.py`
+- `project_report/prompts/composer.py`
+- `project_report/prompts/__init__.py`
+- `project_report/team/build.py`
+- `assets/prompts/schemas/title-summary.schema.json`
+- `assets/prompts/schemas/background-goals.schema.json`
+- `assets/prompts/schemas/technical-solution.schema.json`
+- `assets/prompts/schemas/outcomes-impact.schema.json`
+- `assets/prompts/schemas/conclusion.schema.json`
+- `assets/prompts/tasks/background-goals.md`
+- `assets/prompts/repair/section.md`
+- `tests/unit/test_report_ir.py`
+- `tests/integration/test_section_generation.py`
+- `tests/integration/test_section_repair.py`
+
+## Concerns
+
+- Exact organization enforcement is necessarily conservative without a general named-entity model. Structural organization fields are locked exactly; visible text detects same-prefix renames and strong explicit legal-entity additions while deliberately avoiding broad suffix heuristics that caused technical false positives.
+- The restricted repair contract cannot verify report-level errors whose necessary frozen context is intentionally excluded. Those codes fail closed before model invocation and must be repaired by a higher-level operation that can supply an authorized validator context.
+- No Task 9+ style selection, Typst rendering, page layout, PDF generation, or end-to-end orchestration was added.

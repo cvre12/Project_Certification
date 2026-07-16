@@ -1,0 +1,269 @@
+import hashlib
+import json
+
+import pytest
+
+from project_report.models.state import canonical_json_bytes
+from project_report.paper.models import ComposedPrompt
+from project_report.report.models import (
+    ConclusionSection,
+    TechnicalSolutionSection,
+)
+from project_report.report.repair import (
+    REPAIR_PROMPT_REGISTRY,
+    FrozenArtifactChangedError,
+    SectionRepairValidationError,
+    repair_section,
+)
+from project_report.report.validate import ValidationIssue
+from project_report.writing_strategy.models import WritingStrategy
+
+
+def _hash(value: object) -> str:
+    return hashlib.sha256(canonical_json_bytes(value)).hexdigest()
+
+
+def _section() -> TechnicalSolutionSection:
+    return TechnicalSolutionSection(
+        section_title="Technical Solution",
+        paragraphs=("Updated in June 2025.",),
+        modules=("Validation Layer",),
+        numbered_items=(),
+        table=None,
+        used_fact_ids=("fact-001",),
+    )
+
+
+def _strategy() -> WritingStrategy:
+    return WritingStrategy(
+        strategy_id="technical_solution.01",
+        source_node="17683823302440",
+        source_index=1,
+        prompt_instruction="Use a continuous technical chain.",
+        table_mode="forbidden",
+        table_count=0,
+        numbering_mode="forbidden",
+        structure_family="technical_chain",
+    )
+
+
+class RepairClient:
+    def __init__(self, response: object, mutate=None) -> None:
+        self.response = response
+        self.mutate = mutate
+        self.prompts: list[ComposedPrompt] = []
+
+    def generate(self, prompt: ComposedPrompt) -> object:
+        self.prompts.append(prompt)
+        if self.mutate is not None:
+            self.mutate()
+        return self.response
+
+
+def _valid_response() -> dict[str, object]:
+    return {
+        "section_title": "Technical Solution",
+        "paragraphs": ["The validation boundary remains explicit."],
+        "modules": ["Validation Layer"],
+        "numbered_items": [],
+        "table": None,
+        "used_fact_ids": ["fact-001"],
+    }
+
+
+def test_repair_sends_only_authorized_section_inputs_and_returns_replacement() -> None:
+    section = _section()
+    strategy = _strategy()
+    unrelated = ConclusionSection(
+        section_title="Conclusion",
+        paragraphs=("The bounded design supports reuse.",),
+    )
+    hashes = {
+        "request": "a" * 64,
+        "team": "b" * 64,
+        "conclusion": _hash(unrelated),
+    }
+    before = dict(hashes)
+    client = RepairClient(_valid_response())
+
+    replacement = repair_section(
+        failing_section=section,
+        schema=TechnicalSolutionSection.model_json_schema(),
+        allowed_fact_ids=("fact-001",),
+        frozen_strategy=strategy,
+        word_target=7,
+        validation_errors=(
+            ValidationIssue(
+                code="DATE_FORBIDDEN",
+                message="Remove the date from visible text.",
+            ),
+        ),
+        model_client=client,
+        unrelated_frozen_hashes=hashes,
+    )
+
+    assert isinstance(replacement, TechnicalSolutionSection)
+    assert replacement is not section
+    assert replacement.paragraphs == ("The validation boundary remains explicit.",)
+    assert hashes == before
+    assert _hash(unrelated) == before["conclusion"]
+    payload = json.loads(client.prompts[0].user)
+    assert set(payload) == {
+        "failing_section",
+        "schema",
+        "allowed_fact_ids",
+        "frozen_strategy",
+        "word_target",
+        "validation_errors",
+    }
+    assert payload["frozen_strategy"] == strategy.model_dump()
+    assert client.prompts[0].response_schema == TechnicalSolutionSection.model_json_schema()
+
+
+def test_repair_detects_mutation_of_unrelated_frozen_hashes() -> None:
+    hashes = {"request": "a" * 64, "team": "b" * 64}
+    client = RepairClient(
+        _valid_response(),
+        mutate=lambda: hashes.__setitem__("team", "c" * 64),
+    )
+
+    with pytest.raises(FrozenArtifactChangedError, match="team"):
+        repair_section(
+            failing_section=_section(),
+            schema=TechnicalSolutionSection.model_json_schema(),
+            allowed_fact_ids=("fact-001",),
+            frozen_strategy=_strategy(),
+            word_target=7,
+            validation_errors=("DATE_FORBIDDEN",),
+            model_client=client,
+            unrelated_frozen_hashes=hashes,
+        )
+
+
+def test_repair_rejects_new_fact_ids_even_if_model_returns_valid_shape() -> None:
+    response = _valid_response()
+    response["used_fact_ids"] = ["fact-999"]
+
+    with pytest.raises(ValueError, match="fact-999"):
+        repair_section(
+            failing_section=_section(),
+            schema=TechnicalSolutionSection.model_json_schema(),
+            allowed_fact_ids=("fact-001",),
+            frozen_strategy=_strategy(),
+            word_target=7,
+            validation_errors=("FACT_ID_NOT_ALLOWED",),
+            model_client=RepairClient(response),
+            unrelated_frozen_hashes={"request": "a" * 64},
+        )
+
+
+def test_repair_does_not_rerandomize_or_replace_frozen_strategy() -> None:
+    strategy = _strategy()
+    before = _hash(strategy)
+
+    repair_section(
+        failing_section=_section(),
+        schema=TechnicalSolutionSection.model_json_schema(),
+        allowed_fact_ids=("fact-001",),
+        frozen_strategy=strategy,
+        word_target=7,
+        validation_errors=("DATE_FORBIDDEN",),
+        model_client=RepairClient(_valid_response()),
+        unrelated_frozen_hashes={"strategy": before},
+    )
+
+    assert _hash(strategy) == before
+
+
+def test_repair_rejects_replacement_that_still_fails_validation() -> None:
+    with pytest.raises(SectionRepairValidationError, match="DATE_FORBIDDEN"):
+        repair_section(
+            failing_section=_section(),
+            schema=TechnicalSolutionSection.model_json_schema(),
+            allowed_fact_ids=("fact-001",),
+            frozen_strategy=_strategy(),
+            word_target=5,
+            validation_errors=("DATE_FORBIDDEN",),
+            model_client=RepairClient(_section().model_dump(mode="json")),
+            unrelated_frozen_hashes={"request": "a" * 64},
+        )
+
+
+class MutatingMapping(dict[str, object]):
+    def __init__(self, payload: dict[str, object], mutate) -> None:
+        super().__init__(payload)
+        self._mutate = mutate
+
+    def __iter__(self):
+        self._mutate()
+        return super().__iter__()
+
+
+def test_frozen_hash_guard_covers_response_parsing_and_validation() -> None:
+    hashes = {"request": "a" * 64, "team": "b" * 64}
+    response = MutatingMapping(
+        _valid_response(), lambda: hashes.__setitem__("team", "c" * 64)
+    )
+
+    with pytest.raises(FrozenArtifactChangedError, match="team"):
+        repair_section(
+            failing_section=_section(),
+            schema=TechnicalSolutionSection.model_json_schema(),
+            allowed_fact_ids=("fact-001",),
+            frozen_strategy=_strategy(),
+            word_target=7,
+            validation_errors=("DATE_FORBIDDEN",),
+            model_client=RepairClient(response),
+            unrelated_frozen_hashes=hashes,
+        )
+
+
+def test_repair_prompt_specs_are_versioned_in_an_immutable_registry() -> None:
+    assert set(REPAIR_PROMPT_REGISTRY) == {
+        "BackgroundGoalsSection",
+        "ConclusionSection",
+        "ExecutiveSummarySection",
+        "OutcomesSection",
+        "TechnicalSolutionSection",
+    }
+    assert all(spec.prompt_id.startswith("report.repair.") for spec in REPAIR_PROMPT_REGISTRY.values())
+
+
+def test_repair_rejects_unresolved_quantification_error() -> None:
+    section = _section().model_copy(
+        update={
+            "paragraphs": (
+                "The unsupported result improves throughput by 73 percent.",
+            )
+        }
+    )
+
+    with pytest.raises(SectionRepairValidationError, match="QUANTIFICATION_NOT_ALLOWED"):
+        repair_section(
+            failing_section=section,
+            schema=TechnicalSolutionSection.model_json_schema(),
+            allowed_fact_ids=("fact-001",),
+            frozen_strategy=_strategy(),
+            word_target=9,
+            validation_errors=("QUANTIFICATION_NOT_ALLOWED",),
+            model_client=RepairClient(section.model_dump(mode="json")),
+            unrelated_frozen_hashes={"request": "a" * 64},
+        )
+
+
+def test_repair_rejects_report_level_errors_it_cannot_verify() -> None:
+    client = RepairClient(_valid_response())
+
+    with pytest.raises(SectionRepairValidationError, match="ORGANIZATION_NAME_CHANGED"):
+        repair_section(
+            failing_section=_section(),
+            schema=TechnicalSolutionSection.model_json_schema(),
+            allowed_fact_ids=("fact-001",),
+            frozen_strategy=_strategy(),
+            word_target=7,
+            validation_errors=("ORGANIZATION_NAME_CHANGED",),
+            model_client=client,
+            unrelated_frozen_hashes={"request": "a" * 64},
+        )
+
+    assert client.prompts == []
