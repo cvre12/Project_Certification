@@ -1,0 +1,11 @@
+.worktrees/
+.superpowers/
+.venv/
+.runs/
+__pycache__/
+.pytest_cache/
+*.py[cod]
+*.pdf
+data/*.sqlite3-shm
+data/*.sqlite3-wal
+
