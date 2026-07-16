@@ -5,7 +5,6 @@ from project_report.paper.chunks import chunk_cleaned_paper
 from project_report.paper.extract import extract_pdf
 from project_report.paper.facts import (
     build_chunk_fact_prompt,
-    build_fact_prompt,
     parse_technical_facts,
 )
 from project_report.paper.ingestion import merge_chunk_facts
@@ -36,7 +35,6 @@ __all__ = [
     "TechnicalFact",
     "TechnicalFacts",
     "build_chunk_fact_prompt",
-    "build_fact_prompt",
     "chunk_cleaned_paper",
     "clean_extracted_paper",
     "clean_pages",

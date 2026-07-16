@@ -5,13 +5,13 @@ import fitz
 import pytest
 from pydantic import ValidationError
 
+import project_report.paper as paper_api
 from project_report.errors import PdfExtractionError
 from project_report.paper.clean import clean_extracted_paper
 from project_report.paper.chunks import chunk_cleaned_paper
 from project_report.paper.extract import extract_pdf
 from project_report.paper.facts import (
     build_chunk_fact_prompt,
-    build_fact_prompt,
     parse_technical_facts,
 )
 from project_report.paper.models import (
@@ -169,6 +169,10 @@ def test_static_schema_matches_new_closed_runtime_fields() -> None:
     assert "organizations" in prohibited["properties"]
 
 
+def test_public_api_exposes_no_whole_paper_fact_prompt() -> None:
+    assert not hasattr(paper_api, "build_fact_prompt")
+
+
 @pytest.mark.parametrize(
     ("field", "value"),
     [
@@ -195,7 +199,8 @@ def test_prompt_is_static_page_aware_and_excludes_prohibited_material() -> None:
         ),
     )
 
-    prompt = build_fact_prompt(paper)
+    chunk = chunk_cleaned_paper(paper, max_words=20, overlap_words=0)[0]
+    prompt = build_chunk_fact_prompt(chunk)
 
     assert prompt.system == """<paper_distillation_task>
   <source_scope>One cleaned, page-aware paper chunk.</source_scope>
@@ -204,9 +209,11 @@ def test_prompt_is_static_page_aware_and_excludes_prohibited_material() -> None:
   <provenance_rule>Every accepted fact requires source pages from this chunk.</provenance_rule>
   <response_contract>Return only the supplied JSON Schema.</response_contract>
 </paper_distillation_task>"""
-    assert "[SOURCE_PAGE 2]" in prompt.user
-    assert "[SOURCE_PAGE 5]" in prompt.user
+    assert "<source_pages>2,5</source_pages>" in prompt.user
     assert prompt.response_schema["title"] == "PaperTechnicalFacts"
+
+    with pytest.raises(AttributeError):
+        build_chunk_fact_prompt(paper)  # type: ignore[arg-type]
 
 
 def test_chunk_fact_prompt_uses_only_cleaned_candidate_chunk() -> None:
@@ -240,7 +247,7 @@ def test_fake_model_response_is_schema_validated_without_network() -> None:
     assert [fact.fact_id for fact in facts.facts] == ["fact-001", "fact-002"]
 
 
-def test_cleaned_extracted_paper_can_feed_fact_prompt(tmp_path: Path) -> None:
+def test_cleaned_extracted_paper_can_feed_chunk_fact_prompt(tmp_path: Path) -> None:
     pdf_path = tmp_path / "paper.pdf"
     document = fitz.open()
     page = document.new_page()
@@ -248,7 +255,8 @@ def test_cleaned_extracted_paper_can_feed_fact_prompt(tmp_path: Path) -> None:
     document.save(pdf_path)
     document.close()
 
-    prompt = build_fact_prompt(clean_extracted_paper(extract_pdf(pdf_path)))
+    paper = clean_extracted_paper(extract_pdf(pdf_path))
+    prompt = build_chunk_fact_prompt(chunk_cleaned_paper(paper)[0])
 
     assert "A traceable validation method." in prompt.user
-    assert "[SOURCE_PAGE 1]" in prompt.user
+    assert "<source_pages>1</source_pages>" in prompt.user

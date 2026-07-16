@@ -6,7 +6,6 @@ from typing import Any, Mapping
 from xml.sax.saxutils import escape, quoteattr
 
 from project_report.paper.models import (
-    CleanedPaper,
     ComposedPrompt,
     PaperChunk,
     TechnicalFacts,
@@ -23,19 +22,6 @@ def _load_fact_contract() -> tuple[str, dict[str, Any]]:
         _TASK_PROMPT.read_text(encoding="utf-8").strip(),
         json.loads(_RESPONSE_SCHEMA.read_text(encoding="utf-8")),
     )
-
-
-def build_fact_prompt(paper: CleanedPaper) -> ComposedPrompt:
-    """Compose the static distillation task with page-delimited source text."""
-
-    system, response_schema = _load_fact_contract()
-    page_sections = [
-        f"[SOURCE_PAGE {page.page_number}]\n{page.text}\n[/SOURCE_PAGE {page.page_number}]"
-        for page in paper.pages
-        if page.text.strip()
-    ]
-    user = "Distill only supported technical facts from the page-aware source below.\n\n" + "\n\n".join(page_sections)
-    return ComposedPrompt(system=system, user=user, response_schema=response_schema)
 
 
 def build_chunk_fact_prompt(chunk: PaperChunk) -> ComposedPrompt:

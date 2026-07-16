@@ -38,9 +38,25 @@ def _merge_optional(values: Iterable[str | None], *, field_name: str) -> str | N
     return merged[0] if merged else None
 
 
+def _fact_sort_key(
+    fact: TechnicalFact,
+) -> tuple[str, str, str, tuple[int, ...], str, float]:
+    return (
+        _normalized_text(fact.statement),
+        fact.fact_id,
+        fact.category.value,
+        fact.source_pages,
+        fact.statement,
+        fact.confidence,
+    )
+
+
 def merge_chunk_facts(
     paper: CleanedPaper,
     candidates: Sequence[PaperChunkResult],
+    *,
+    max_words: int = 6000,
+    overlap_words: int = 200,
 ) -> tuple[TechnicalFacts, PaperIngestionReport]:
     """Validate candidate chunk results and freeze their deterministic union."""
 
@@ -61,13 +77,20 @@ def merge_chunk_facts(
         identities = tuple(_parse_chunk_id(candidate.chunk_id) for candidate in ordered)
     except ValueError as error:
         raise ValueError("invalid chunk_id candidate") from error
-    configurations = {
-        (identity.max_words, identity.overlap_words, identity.expected_count)
+    expected_chunks = chunk_cleaned_paper(
+        paper,
+        max_words=max_words,
+        overlap_words=overlap_words,
+    )
+    expected_count = len(expected_chunks)
+    if any(
+        (identity.max_words, identity.overlap_words)
+        != (max_words, overlap_words)
         for identity in identities
-    }
-    if len(configurations) != 1:
-        raise ValueError("mixed chunking configuration candidates are not allowed")
-    max_words, overlap_words, expected_count = configurations.pop()
+    ):
+        raise ValueError("candidate chunking configuration is not authoritative")
+    if any(identity.expected_count != expected_count for identity in identities):
+        raise ValueError("candidate expected chunk count does not match reconstruction")
     if any(identity.source_sha256 != paper.source_sha256 for identity in identities):
         raise ValueError("chunk_id source hash does not match cleaned paper")
     if any(
@@ -76,12 +99,7 @@ def merge_chunk_facts(
     ):
         raise ValueError("chunk_id index does not match candidate chunk_index")
 
-    expected_chunks = chunk_cleaned_paper(
-        paper,
-        max_words=max_words,
-        overlap_words=overlap_words,
-    )
-    if len(expected_chunks) != expected_count or len(ordered) != expected_count:
+    if len(ordered) != expected_count:
         raise ValueError(
             f"expected chunk candidate count {len(expected_chunks)}, got {len(ordered)}"
         )
@@ -96,7 +114,7 @@ def merge_chunk_facts(
     duplicate_fact_count = 0
     for candidate, expected_chunk in zip(ordered, expected_chunks, strict=True):
         chunk_pages = frozenset(expected_chunk.source_pages)
-        for fact in candidate.technical_facts:
+        for fact in sorted(candidate.technical_facts, key=_fact_sort_key):
             if not frozenset(fact.source_pages).issubset(chunk_pages):
                 raise ValueError(
                     f"fact {fact.fact_id} source page does not belong to chunk "
