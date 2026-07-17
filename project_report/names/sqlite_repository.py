@@ -42,6 +42,25 @@ class SqliteNameRepository(NameRepository):
         ]
         try:
             with self._connect() as connection:
+                existing = connection.execute(
+                    """
+                    SELECT normalized_full_name, first_name, last_name, status
+                    FROM used_names
+                    WHERE task_id = ?
+                    ORDER BY normalized_full_name
+                    """,
+                    (task_id,),
+                ).fetchall()
+                if existing:
+                    requested = sorted(
+                        (normalized, first, last, "reserved")
+                        for normalized, first, last, _, _ in rows
+                    )
+                    if existing == requested:
+                        return
+                    raise ValueError(
+                        "task already has a different or committed name reservation"
+                    )
                 connection.executemany(
                     """
                     INSERT INTO used_names (
