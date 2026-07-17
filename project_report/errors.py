@@ -15,3 +15,7 @@ class TeamPositionError(ValueError):
 
 class UnknownSkeletonError(LookupError):
     """Raised when no Typst skeleton is registered for a selected style."""
+
+
+class FrozenStateViolation(RuntimeError):
+    """Raised when compile repair observes a change to frozen run state."""
