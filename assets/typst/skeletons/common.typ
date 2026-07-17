@@ -1,12 +1,12 @@
 #import "../base/flow.typ": body-flow
-#import "../covers/layouts.typ": render-cover
+#import "../covers/layouts.typ": cover-layout-is-compact, render-cover
 #import "../sections/openings.typ": render-section-opening
 #import "../sections/shells.typ": render-section-shell
 #import "../sections/dividers.typ": render-divider
 #import "../content/lists.typ": render-list
 #import "../content/summaries.typ": render-summary
 #import "../content/tables.typ": render-table
-#import "../content/team-table.typ": render-team-table
+#import "../content/team-section.typ": render-team-section
 
 #let _paragraph-content(paragraphs) = {
   for paragraph in paragraphs {
@@ -119,7 +119,9 @@
     }
   }
   render-cover(document.document-title, document.subtitle, cover-meta, style)
-  pagebreak()
+  if not cover-layout-is-compact(style) {
+    pagebreak()
+  }
 
   _render-summary(document.executive-summary, document.document-title, style)
   _architecture-boundary(personality, "Context", style)
@@ -127,8 +129,7 @@
   _render-section("02", document.background-goals, document.background-goals.goals, style)
   _architecture-boundary(personality, "Team", style)
 
-  render-section-opening("03", "Team Composition", style)
-  render-section-shell(render-team-table(document.team, style), style)
+  render-team-section("03", document.team, style)
   _architecture-boundary(personality, "Solution", style)
 
   _render-section("04", document.technical-solution, document.technical-solution.modules, style)

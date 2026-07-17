@@ -1,6 +1,11 @@
 #import "../titles/title-systems.typ": render-document-title
 #import "compact.typ": render-compact-cover
 
+#let cover-layout-is-compact(style) = {
+  let layout = style.cover-layout
+  (layout == "journal_cover" or layout == "split_cover" or layout == "asym_cover" or layout == "narrow_column_cover")
+}
+
 #let _cover-frame(content, style) = {
   if style.cover-frame-mode == "none" {
     content

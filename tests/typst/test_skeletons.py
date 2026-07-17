@@ -48,8 +48,8 @@ def test_skeleton_layer_keeps_full_width_and_column_boundaries_explicit() -> Non
     assert "render-section-opening(" in common
     assert "render-summary(" in common
     assert "render-table(" in common
-    assert "render-team-table(" in common
+    assert "render-team-section(" in common
     assert "body-flow(style" in common
     assert "body-flow(style, render-summary" not in common
     assert "body-flow(style, render-table" not in common
-    assert "body-flow(style, render-team-table" not in common
+    assert "body-flow(style, render-team-section" not in common
