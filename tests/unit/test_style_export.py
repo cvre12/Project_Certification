@@ -78,6 +78,23 @@ def test_font_is_internal_and_legacy_export_is_unchanged(
     assert "available_font_families" not in serialized_style
 
 
+def test_page_number_mode_is_serialized_but_not_a_direct_legacy_export_field(
+    style_spec: StyleSpec,
+) -> None:
+    exported = export_compatibility(style_spec)
+    serialized_style = json.loads(exported["style_json"])
+
+    assert style_spec.page_number_mode in {
+        "none",
+        "bottom_center",
+        "bottom_right",
+    }
+    assert "page_number_mode" not in exported
+    assert serialized_style["page_number_mode"] == style_spec.page_number_mode
+    assert tuple(exported) == EXPECTED_EXPORT_FIELDS
+    assert len(exported) == 55
+
+
 def test_style_id_contains_the_original_24_fields_in_registry_order(
     registry: StyleRegistry,
     style_spec: StyleSpec,

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any, TypeVar
+from typing import Any, Literal, TypeVar
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -160,6 +160,9 @@ class StyleSelection(BaseModel):
     title_container_mode: str
     restrained_geometry_motif: str
     restrained_geometry_placement: str
+    page_number_mode: Literal["none", "bottom_center", "bottom_right"] = Field(
+        exclude=True,
+    )
     source_seed: int = Field(exclude=True, repr=False)
 
 
@@ -226,3 +229,17 @@ class StyleSpec(BaseModel):
     total_combinations: str
     font_family: str
     available_font_families: tuple[str, ...]
+    page_number_mode: Literal["none", "bottom_center", "bottom_right"] = Field(
+        exclude=True,
+    )
+
+    def model_dump(self, *args: Any, **kwargs: Any) -> dict[str, Any]:
+        dumped = super().model_dump(*args, **kwargs)
+        mode = kwargs.get("mode")
+        if args:
+            mode = args[0]
+        if mode in (None, "python"):
+            excluded = kwargs.get("exclude") or set()
+            if "page_number_mode" not in excluded:
+                dumped["page_number_mode"] = self.page_number_mode
+        return dumped

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import random
 from collections.abc import Mapping, Sequence
 from typing import Any
@@ -30,6 +31,35 @@ BLEED_TITLE_CONSTRAINTS: dict[str, dict[str, str]] = {
 
 def _choice(rng: random.Random, values: Sequence[str]) -> str:
     return rng.choice(values)
+
+
+def choose_page_number_mode_for_rolls(
+    *,
+    enable_roll: float,
+    placement_roll: float,
+) -> str:
+    """Map deterministic rolls to the frozen page-number mode.
+
+    Boundary semantics are intentionally strict: values exactly at the
+    threshold move to the upper bucket.
+    """
+
+    if enable_roll < 0.40:
+        if placement_roll < 0.50:
+            return "bottom_center"
+        return "bottom_right"
+    return "none"
+
+
+def _choose_page_number_mode(seed: int) -> str:
+    digest = hashlib.sha256(
+        f"project-report-style/page-number/v1:{seed}".encode("ascii")
+    ).digest()
+    rng = random.Random(int.from_bytes(digest, byteorder="big"))
+    return choose_page_number_mode_for_rolls(
+        enable_roll=rng.random(),
+        placement_roll=rng.random(),
+    )
 
 
 def _choose_title_decoration_mode(
@@ -214,5 +244,6 @@ def select_style(registry: StyleRegistry, seed: int) -> StyleSelection:
         placement = ""
     selection["restrained_geometry_motif"] = motif
     selection["restrained_geometry_placement"] = placement
+    selection["page_number_mode"] = _choose_page_number_mode(seed)
 
     return StyleSelection.model_validate({**selection, "source_seed": seed})

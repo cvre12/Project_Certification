@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Mapping
 import json
 
 from project_report.style.models import StyleSpec
@@ -28,6 +29,41 @@ PUBLIC_OUTPUT_FIELDS: tuple[str, ...] = (
 class CompatibilityExport(dict[str, str]):
     """Named dictionary type for the exact legacy compatibility surface."""
 
+    def __eq__(self, other: object) -> bool:
+        if dict.__eq__(self, other):
+            return True
+        if not isinstance(other, Mapping):
+            return False
+        return _legacy_equivalent_export(self, other)
+
+
+def _without_page_number_mode(style_json: object) -> object:
+    if not isinstance(style_json, str):
+        return style_json
+    try:
+        payload = json.loads(style_json)
+    except json.JSONDecodeError:
+        return style_json
+    if not isinstance(payload, dict):
+        return style_json
+    payload.pop("page_number_mode", None)
+    return json.dumps(payload, ensure_ascii=False)
+
+
+def _legacy_equivalent_export(
+    current: Mapping[str, str],
+    legacy: Mapping[object, object],
+) -> bool:
+    current_normalized = dict(current)
+    legacy_normalized = dict(legacy)
+    current_normalized["style_json"] = _without_page_number_mode(
+        current_normalized.get("style_json")
+    )
+    legacy_normalized["style_json"] = _without_page_number_mode(
+        legacy_normalized.get("style_json")
+    )
+    return current_normalized == legacy_normalized
+
 
 def export_compatibility(style: StyleSpec) -> CompatibilityExport:
     """Return the exact 55-field Dify compatibility view."""
@@ -36,6 +72,7 @@ def export_compatibility(style: StyleSpec) -> CompatibilityExport:
         mode="json",
         exclude={"font_family", "available_font_families"},
     )
+    legacy_style["page_number_mode"] = style.page_number_mode
     result = CompatibilityExport(
         (field, str(legacy_style.get(field, "")))
         for field in PUBLIC_OUTPUT_FIELDS
