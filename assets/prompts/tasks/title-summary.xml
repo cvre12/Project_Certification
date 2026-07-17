@@ -1,0 +1,23 @@
+<project_report_task>
+  <section_task>SECTION TASK — TITLE AND EXECUTIVE SUMMARY</section_task>
+  <goal>Create a concise professional document title and a detailed executive summary.</goal>
+  <language>English only.</language>
+  <output_contract>Return exactly one JSON object matching the supplied schema and nothing else.</output_contract>
+  <title_rules>
+    <rule>The document title must state the project's core value in concise professional report language.</rule>
+    <rule>Do not repeat or closely mirror any paper title, source title, article heading, or publication heading.</rule>
+    <rule>Do not begin the title with Development or Advice.</rule>
+    <rule>Do not use next generation or Project Report anywhere in the title.</rule>
+    <rule>Do not add names, dates, issue labels, institutions beyond the exact primary organization, source references, patents, or promotional slogans.</rule>
+  </title_rules>
+  <executive_summary_rules>
+    <rule>Explain the technical direction, key objectives, feasible solution path, expected outcomes, organizational relevance, and team capability.</rule>
+    <rule>Write as polished internal project-report prose rather than as a paper abstract, marketing copy, or application essay.</rule>
+    <rule>Do not mention the writing process, input sufficiency, uncertainty handling, citations, paper provenance, patents, or source attribution.</rule>
+    <rule>Do not invent organizations, geographies, currencies, amounts, product names, customers, or unsupported causal claims.</rule>
+    <rule>Keep all visible content compatible with later Python revalidation and Humanizer-candidate review.</rule>
+  </executive_summary_rules>
+  <business_context>{{ business_context | tojson }}</business_context>
+  <allowed_technical_facts>{{ technical_facts | tojson }}</allowed_technical_facts>
+  <team_context>{{ team | tojson }}</team_context>
+</project_report_task>

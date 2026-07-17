@@ -9,6 +9,10 @@ from typing import Callable
 
 import pytest
 
+REPO_ROOT = Path(__file__).parents[2]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
 from project_report.config import RuntimeConfig
 from project_report.models.input import ReportRequest, WordBudget
 from project_report.names.models import NameCandidate
@@ -269,7 +273,7 @@ def test_cli_success_prints_only_the_validated_pdf_path(
     assert captured.err == ""
 
 
-def test_cli_without_runtime_factory_is_actionable_and_stdout_stays_empty(
+def test_cli_without_explicit_factory_uses_default_runtime_and_reports_missing_model_client(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -279,10 +283,11 @@ def test_cli_without_runtime_factory_is_actionable_and_stdout_stays_empty(
         json.dumps(_request(tmp_path).model_dump(mode="json")), encoding="utf-8"
     )
     monkeypatch.delenv("PROJECT_REPORT_SERVICE_FACTORY", raising=False)
+    monkeypatch.delenv("PROJECT_REPORT_SECTION_MODEL_FACTORY", raising=False)
 
     exit_code = main(["--request-json", str(request_path)])
 
     captured = capsys.readouterr()
     assert exit_code == 2
     assert captured.out == ""
-    assert "--service-factory module:function" in captured.err
+    assert "PROJECT_REPORT_SECTION_MODEL_FACTORY" in captured.err

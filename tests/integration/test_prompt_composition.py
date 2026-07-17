@@ -1,4 +1,6 @@
 import json
+from pathlib import Path
+from xml.etree import ElementTree
 
 import pytest
 
@@ -128,6 +130,43 @@ def test_fact_boundary_exhaustively_prohibits_paper_artifacts() -> None:
         "captions",
     ):
         assert prohibited_artifact in lowered
+
+
+@pytest.mark.parametrize(
+    ("prompt_id", "expected_rules"),
+    [
+        (
+            "report.title_summary.v1",
+            (
+                "Do not begin the title with Development or Advice.",
+                "Do not use next generation or Project Report anywhere in the title.",
+                "Do not repeat or closely mirror any paper title",
+            ),
+        ),
+        (
+            "report.conclusion.v1",
+            (
+                "without requiring a separate legacy LLM17 runtime dependency",
+                "treat this prompt as the schema and policy reference only",
+            ),
+        ),
+    ],
+)
+def test_migrated_title_and_conclusion_prompts_are_xml_and_preserve_task_rules(
+    prompt_id: str,
+    expected_rules: tuple[str, ...],
+) -> None:
+    prompt = compose_prompt(prompt_id, sample_variables())
+    task_file = PROMPT_REGISTRY[prompt_id].task_file
+    task_xml = (
+        Path(__file__).resolve().parents[2] / "assets" / "prompts" / task_file
+    ).read_text(encoding="utf-8")
+    root = ElementTree.fromstring(task_xml)
+
+    assert root.tag == "project_report_task"
+    for expected_rule in expected_rules:
+        assert expected_rule in task_xml
+        assert expected_rule in prompt.system
 
 
 def test_prompt_composer_rejects_top_level_string_presentation_controls() -> None:

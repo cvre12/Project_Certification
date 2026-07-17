@@ -13,6 +13,7 @@ from project_report.workflow.runner import WorkflowServices, run_workflow
 
 
 _FACTORY_ENV = "PROJECT_REPORT_SERVICE_FACTORY"
+_DEFAULT_FACTORY = "project_report.workflow.runtime:create_services"
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -27,10 +28,11 @@ def _parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--service-factory",
-        default=os.environ.get(_FACTORY_ENV),
+        default=os.environ.get(_FACTORY_ENV, _DEFAULT_FACTORY),
         help=(
             "Runtime dependency factory as module:function. "
-            f"May also be set with {_FACTORY_ENV}."
+            f"May also be set with {_FACTORY_ENV}. "
+            f"Defaults to {_DEFAULT_FACTORY}."
         ),
     )
     return parser

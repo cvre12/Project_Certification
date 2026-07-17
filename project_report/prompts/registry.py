@@ -48,7 +48,7 @@ PROMPT_REGISTRY: Mapping[str, PromptSpec] = MappingProxyType(
             _spec(
                 "report.title_summary.v1",
                 "1766208802413",
-                "tasks/title-summary.md",
+                "tasks/title-summary.xml",
                 "schemas/title-summary.schema.json",
             ),
             _spec(
@@ -72,7 +72,7 @@ PROMPT_REGISTRY: Mapping[str, PromptSpec] = MappingProxyType(
             _spec(
                 "report.conclusion.v1",
                 "1770180067687",
-                "tasks/conclusion.md",
+                "tasks/conclusion.xml",
                 "schemas/conclusion.schema.json",
             ),
         )

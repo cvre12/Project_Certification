@@ -1,0 +1,16 @@
+<project_report_task>
+  <section_task>SECTION TASK — CONCLUSION AND OUTLOOK</section_task>
+  <goal>Conclude with a fact-bounded synthesis and outlook without requiring a separate legacy LLM17 runtime dependency.</goal>
+  <language>English only.</language>
+  <output_contract>Return exactly one JSON object matching the supplied schema and nothing else.</output_contract>
+  <content_rules>
+    <rule>Synthesize core project value, technical feasibility, organizational relevance, and team fit without merely repeating headings.</rule>
+    <rule>Frame any outlook as bounded extension, adjacent application, validation reuse, or operational expansion that remains grounded in approved facts.</rule>
+    <rule>Do not add schedules, phases, timelines, dates, commitments, names, source references, patents, or extra organizations.</rule>
+    <rule>Do not expose prompt mechanics, missing-data commentary, or model disclaimers.</rule>
+    <rule>If runtime wiring derives this section deterministically instead of calling a model, treat this prompt as the schema and policy reference only.</rule>
+  </content_rules>
+  <business_context>{{ business_context | tojson }}</business_context>
+  <allowed_technical_facts>{{ technical_facts | tojson }}</allowed_technical_facts>
+  <team_context>{{ team | tojson }}</team_context>
+</project_report_task>
