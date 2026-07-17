@@ -227,6 +227,7 @@ def assemble_style(
         "title_fg": palette["title_fg"],
         "toc_policy": profile.toc_policy,
         "page_number_mode": selection.page_number_mode,
+        "disclaimer_mode": selection.disclaimer_mode,
     }
     style["style_id"] = "|".join(str(style[field]) for field in registry.style_id_fields)
     style["total_combinations"] = str(_calculate_total_combinations(registry))

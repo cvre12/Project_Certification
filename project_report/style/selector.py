@@ -62,6 +62,20 @@ def _choose_page_number_mode(seed: int) -> str:
     )
 
 
+def choose_disclaimer_mode_for_roll(enable_roll: float) -> str:
+    if enable_roll < 0.20:
+        return "first_page"
+    return "none"
+
+
+def _choose_disclaimer_mode(seed: int) -> str:
+    digest = hashlib.sha256(
+        f"project-report-style/disclaimer/v1:{seed}".encode("ascii")
+    ).digest()
+    rng = random.Random(int.from_bytes(digest, byteorder="big"))
+    return choose_disclaimer_mode_for_roll(rng.random())
+
+
 def _choose_title_decoration_mode(
     rng: random.Random,
     raw: Mapping[str, Any],
@@ -245,5 +259,6 @@ def select_style(registry: StyleRegistry, seed: int) -> StyleSelection:
     selection["restrained_geometry_motif"] = motif
     selection["restrained_geometry_placement"] = placement
     selection["page_number_mode"] = _choose_page_number_mode(seed)
+    selection["disclaimer_mode"] = _choose_disclaimer_mode(seed)
 
     return StyleSelection.model_validate({**selection, "source_seed": seed})

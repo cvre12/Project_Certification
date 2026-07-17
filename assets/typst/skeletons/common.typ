@@ -1,10 +1,10 @@
 #import "../base/flow.typ": body-flow
-#import "../base/page.typ": page-number-offset
 #import "../covers/layouts.typ": cover-layout-is-compact, render-cover
 #import "../sections/openings.typ": render-section-opening
 #import "../sections/shells.typ": render-section-shell
 #import "../sections/dividers.typ": render-divider
 #import "../content/lists.typ": render-list
+#import "../content/disclaimer.typ": render-disclaimer
 #import "../content/summaries.typ": render-summary
 #import "../content/tables.typ": render-table
 #import "../content/team-section.typ": render-team-section
@@ -110,6 +110,10 @@
   set par(spacing: _rhythm-gap(style))
 
   let label = _architecture-label(personality)
+  if style.disclaimer-mode == "first_page" {
+    render-disclaimer(personality, style)
+    pagebreak()
+  }
   let cover-meta = {
     label
     h(2mm)
@@ -122,9 +126,6 @@
   if cover-layout-is-compact(style) {
     render-cover(document.document-title, document.subtitle, cover-meta, style)
   } else {
-    if style.page-number-mode != "none" {
-      page-number-offset.update(1)
-    }
     render-cover(document.document-title, document.subtitle, cover-meta, style)
     pagebreak()
   }

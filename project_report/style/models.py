@@ -163,6 +163,9 @@ class StyleSelection(BaseModel):
     page_number_mode: Literal["none", "bottom_center", "bottom_right"] = Field(
         exclude=True,
     )
+    disclaimer_mode: Literal["none", "first_page"] = Field(
+        exclude=True,
+    )
     source_seed: int = Field(exclude=True, repr=False)
 
 
@@ -232,6 +235,9 @@ class StyleSpec(BaseModel):
     page_number_mode: Literal["none", "bottom_center", "bottom_right"] = Field(
         exclude=True,
     )
+    disclaimer_mode: Literal["none", "first_page"] = Field(
+        exclude=True,
+    )
 
     def model_dump(self, *args: Any, **kwargs: Any) -> dict[str, Any]:
         dumped = super().model_dump(*args, **kwargs)
@@ -242,4 +248,6 @@ class StyleSpec(BaseModel):
             excluded = kwargs.get("exclude") or set()
             if "page_number_mode" not in excluded:
                 dumped["page_number_mode"] = self.page_number_mode
+            if "disclaimer_mode" not in excluded:
+                dumped["disclaimer_mode"] = self.disclaimer_mode
         return dumped

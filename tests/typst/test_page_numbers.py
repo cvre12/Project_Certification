@@ -21,7 +21,12 @@ PT_PER_MM = 72 / 25.4
 def _base_style():
     registry = load_style_registry(ROOT / "assets" / "style" / "registry.json")
     return assemble_style(registry, select_style(registry, 0)).model_copy(
-        update={"font_family": "Arial", "page_side_margin": "14mm"}
+        update={
+            "font_family": "Arial",
+            "page_side_margin": "14mm",
+            "cover_layout": "journal_cover",
+            "disclaimer_mode": "none",
+        }
     )
 
 
