@@ -60,7 +60,7 @@
   else if family == "rectangle-marker" { [#rect(width: 7mm, height: 4mm, stroke: 0.7pt + style.accent) #v(4mm) #base] }
   else if family == "cover" { block(width: 100%, above: 20mm, below: 14mm, base) }
   else if family == "left-bleed" { grid(columns: (10mm, 1fr), gutter: 7mm, rect(width: 10mm, height: 44mm, fill: style.primary), base) }
-  else if family == "split" { grid(columns: (3fr, 1fr), gutter: 8mm, base, align(right, text(size: 8pt, fill: style.secondary, [PROJECT REPORT]))) }
+  else if family == "split" { grid(columns: (3fr, 1fr), gutter: 8mm, base, []) }
   else if family == "hero" { block(width: 100%, above: 14mm, below: 10mm, base) }
   else if family == "framed" { block(width: 100%, stroke: 0.8pt + style.primary, inset: 6mm, base) }
   else if family == "stacked" { block(width: 100%, base) }
@@ -96,12 +96,12 @@
   else if style.title-system == "split_header" { _system(title, subtitle, style, "split") }
   else if style.title-system == "hero_title" { _system(title, subtitle, style, "hero") }
   else if style.title-system == "framed_title" { _system(title, subtitle, style, "framed") }
-  else if style.title-system == "stacked_label_title" { _system(title, subtitle, style, "stacked", marker: "PROJECT REPORT") }
-  else if style.title-system == "offset_kicker_title" { _system(title, subtitle, style, "offset", marker: "PROJECT REPORT") }
+  else if style.title-system == "stacked_label_title" { _system(title, subtitle, style, "stacked") }
+  else if style.title-system == "offset_kicker_title" { _system(title, subtitle, style, "offset") }
   else if style.title-system == "ribbon_title" { _system(title, subtitle, style, "ribbon") }
   else if style.title-system == "mono_corner_title" { _system(title, subtitle, style, "mono-corner") }
   else if style.title-system == "dual_band_title" { _system(title, subtitle, style, "bands") }
-  else if style.title-system == "editorial_kicker_title" { _system(title, subtitle, style, "editorial", marker: "FEATURE") }
+  else if style.title-system == "editorial_kicker_title" { _system(title, subtitle, style, "editorial") }
   else { panic("unknown title system: " + style.title-system) }
 }
 

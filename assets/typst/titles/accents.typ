@@ -4,7 +4,7 @@
   } else if style.title-accent-mode == "accent_word" {
     (title: text(fill: style.accent, title), subtitle: subtitle, before: none, after: none)
   } else if style.title-accent-mode == "kicker_accent" {
-    (title: title, subtitle: subtitle, before: text(size: 7pt, weight: "bold", fill: style.accent, [PROJECT BRIEF]), after: none)
+    (title: title, subtitle: subtitle, before: none, after: none)
   } else if style.title-accent-mode == "divider_accent" {
     (title: title, subtitle: subtitle, before: none, after: line(length: 14mm, stroke: 1pt + style.accent))
   } else if style.title-accent-mode == "subtitle_accent" {

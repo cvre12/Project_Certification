@@ -4,7 +4,7 @@
   if style.title-decoration-mode == "none" {
     content
   } else if style.title-decoration-mode == "overline_label" {
-    [#text(size: 7pt, weight: "bold", fill: style.accent, [PROJECT REPORT]) #v(2mm) #content]
+    [#line(length: 18mm, stroke: 0.8pt + style.accent) #v(2mm) #content]
   } else if style.title-decoration-mode == "underline_rule" {
     [#content #v(3mm) #line(length: 22mm, stroke: 0.7pt + style.accent)]
   } else if style.title-decoration-mode == "left_rule" {
