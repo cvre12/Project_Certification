@@ -1,4 +1,5 @@
 #import "../base/flow.typ": body-flow
+#import "../base/page.typ": page-number-offset
 #import "../covers/layouts.typ": cover-layout-is-compact, render-cover
 #import "../sections/openings.typ": render-section-opening
 #import "../sections/shells.typ": render-section-shell
@@ -118,8 +119,13 @@
       document.subtitle
     }
   }
-  render-cover(document.document-title, document.subtitle, cover-meta, style)
-  if not cover-layout-is-compact(style) {
+  if cover-layout-is-compact(style) {
+    render-cover(document.document-title, document.subtitle, cover-meta, style)
+  } else {
+    if style.page-number-mode != "none" {
+      page-number-offset.update(1)
+    }
+    render-cover(document.document-title, document.subtitle, cover-meta, style)
     pagebreak()
   }
 
