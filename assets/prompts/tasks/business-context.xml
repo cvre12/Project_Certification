@@ -1,0 +1,76 @@
+<business_context_task>
+  <source_node>1763520306068</source_node>
+
+  <purpose>
+    Extract safe organization context for report planning from the supplied
+    profile fields. Preserve the user's organization and job position exactly.
+  </purpose>
+
+  <input_contract>
+    <field name="organization">Use this value verbatim as organization.</field>
+    <field name="job_position">Use this value verbatim as job_position.</field>
+    <field name="work_content">
+      Use only as bounded context for a conservative domain label.
+    </field>
+  </input_contract>
+
+  <classification_rules>
+    <rule>
+      Classify universities, colleges, institutes, schools, academies, research
+      centers, and laboratories as academic.
+    </rule>
+    <rule>
+      Massachusetts Institute of Technology is academic.
+    </rule>
+    <rule>
+      Classify other organizations as corporate only when the input supports
+      an employer, company, or operating business interpretation.
+    </rule>
+    <rule>
+      Do not infer a different organization, alias, parent entity, subsidiary,
+      brand, product, customer, partner, department, laboratory, region, date,
+      quantity, or metric.
+    </rule>
+    <rule>
+      Do not make unsupported external-knowledge guesses about activities.
+      If the input does not support a specific domain, use "Unknown".
+    </rule>
+  </classification_rules>
+
+  <field_rules>
+    <rule field="organization">
+      Must equal the provided organization string byte-for-byte.
+    </rule>
+    <rule field="job_position">
+      Must equal the provided job_position string byte-for-byte.
+    </rule>
+    <rule field="organization_kind">
+      Must be exactly "academic" or "corporate".
+    </rule>
+    <rule field="domain">
+      Concise English phrase. Use only the supplied organization wording,
+      supplied work content, and conservative organization-type clues.
+    </rule>
+    <rule field="business_context">
+      Concise English phrase describing supported organization context and the
+      exact job position. Do not include role_required or any control-field name.
+    </rule>
+    <rule field="role_required">
+      Must be false for academic and true for corporate. This is a control field
+      only and must not appear in report prose.
+    </rule>
+  </field_rules>
+
+  <output_contract>
+    Return strict JSON only. Do not wrap in Markdown. Do not include commentary.
+    Use exactly these keys and no others:
+    {
+      "organization": "...",
+      "organization_kind": "academic|corporate",
+      "domain": "...",
+      "job_position": "...",
+      "business_context": "...",
+      "role_required": false
+    }
+  </output_contract>
+</business_context_task>
